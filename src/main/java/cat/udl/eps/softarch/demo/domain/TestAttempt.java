@@ -12,6 +12,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 @Entity
 @Data
@@ -50,6 +51,18 @@ public class TestAttempt extends UriEntity<Long> {
     // Results are computed by the server, never sent by the client
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer score;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public Integer getMaxScore() {
+        if (status != Status.SUBMITTED || !Boolean.TRUE.equals(gradingSnapshotRecorded)) {
+            return null;
+        }
+        return gradingQuestions.stream()
+                .map(AttemptQuestion::getQuestionScore)
+                .filter(Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .sum();
+    }
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer attemptNumber;

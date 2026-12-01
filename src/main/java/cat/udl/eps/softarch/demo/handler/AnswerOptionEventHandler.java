@@ -29,7 +29,8 @@ public class AnswerOptionEventHandler {
     public void handleAnswerOptionPreCreate(AnswerOption option) {
         // The question is an existing entity referenced by the request, not modified by it
         checkTargetQuestion(option.getQuestion(), CurrentUser.get());
-<<<<<<< HEAD
+        // Locked before counting, so two concurrent requests cannot add a seventh option
+        lockTest(option.getQuestion());
         if (option.getQuestion() == null) {
             return; // Rejected by @NotNull validation
         }
@@ -44,9 +45,6 @@ public class AnswerOptionEventHandler {
         if (option.getOrderIndex() == null) {
             option.setOrderIndex(answerOptionRepository.maxOrderIndex(questionId) + 1);
         }
-=======
-        lockTest(option.getQuestion());
->>>>>>> dev
     }
 
     @HandleBeforeSave
@@ -62,11 +60,10 @@ public class AnswerOptionEventHandler {
             throw new AccessDeniedException("Only the test author can manage its answer options");
         }
         checkTargetQuestion(option.getQuestion(), user);
-<<<<<<< HEAD
+        lockTest(option.getQuestion());
         if (option.getQuestion() != null) {
             checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
-=======
-        lockTest(option.getQuestion());
+        }
     }
 
     // A question has a single correct answer: marking an option unmarks the previous one.
@@ -85,7 +82,6 @@ public class AnswerOptionEventHandler {
     private void unmarkOtherCorrectOptions(AnswerOption option) {
         if (Boolean.TRUE.equals(option.getIsCorrect()) && option.getQuestion() != null) {
             answerOptionRepository.unmarkOtherCorrectOptions(option.getQuestion().getId(), option.getId());
->>>>>>> dev
         }
     }
 

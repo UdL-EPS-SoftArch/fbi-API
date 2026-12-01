@@ -54,7 +54,7 @@ public class TestAttemptService {
      */
     @Transactional
     public void submit(TestAttempt attempt) {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         Long testId = attempt.getTest().getId();
         testRepository.lockForContentChange(testId).orElseThrow();
 
@@ -80,6 +80,8 @@ public class TestAttemptService {
                     .filter(question -> originalIds == null || originalIds.contains(question.getId()))
                     .map(question -> new AttemptQuestion(question.getId(), question.getScore(), correctOptions.get(question.getId())))
                     .toList();
+            attempt.getGradingQuestions().addAll(gradingQuestions);
+            attempt.setGradingSnapshotRecorded(true);
         }
 
         int score = 0;

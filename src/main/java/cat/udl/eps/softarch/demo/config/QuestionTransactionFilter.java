@@ -1,6 +1,16 @@
 package cat.udl.eps.softarch.demo.config;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletInputStream;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
+import cat.udl.eps.softarch.demo.repository.TestRepository;
+import tools.jackson.databind.ObjectMapper;
+import java.io.ByteArrayInputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,10 +25,16 @@ import java.util.Set;
 /** Keeps the repository operation and its content updates in one transaction. */
 public class QuestionTransactionFilter extends OncePerRequestFilter {
     private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+    public static final String SUBMISSION_RETRY = QuestionTransactionFilter.class.getName() + ".submissionRetry";
     private final PlatformTransactionManager transactionManager;
+    private final TestAttemptRepository attempts;
+    private final TestRepository tests;
+    private final ObjectMapper mapper = new ObjectMapper();
 
-    public QuestionTransactionFilter(PlatformTransactionManager transactionManager) {
+    public QuestionTransactionFilter(PlatformTransactionManager transactionManager, TestAttemptRepository attempts, TestRepository tests) {
         this.transactionManager = transactionManager;
+        this.attempts = attempts;
+        this.tests = tests;
     }
 
     @Override
@@ -41,6 +57,39 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
         TransactionStatus transaction = transactionManager.getTransaction(new DefaultTransactionDefinition());
         try {
+            String path = request.getRequestURI().substring(request.getContextPath().length());
+            if (Set.of("PUT", "PATCH").contains(request.getMethod()) && path.matches("/testAttempts/[0-9]+")) {
+                long id = Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
+                attempts.findSnapshotById(id).ifPresent(snapshot -> tests.lockForContentChange(snapshot.getTestId()));
+                if (request.getMethod().equals("PATCH")) {
+                    byte[] body = request.getInputStream().readAllBytes();
+                    try {
+                        var json = mapper.readTree(body);
+                        if (json != null && json.isObject() && json.size() == 1
+                                && json.has("status") && "SUBMITTED".equals(json.get("status").asString())) {
+                            request.setAttribute(SUBMISSION_RETRY, Boolean.TRUE);
+                        }
+                    } catch (RuntimeException ignored) {
+                        // Let Spring Data REST report malformed request bodies.
+                    }
+                    request = new HttpServletRequestWrapper(request) {
+                        @Override
+                        public ServletInputStream getInputStream() {
+                            ByteArrayInputStream input = new ByteArrayInputStream(body);
+                            return new ServletInputStream() {
+                                @Override public int read() { return input.read(); }
+                                @Override public boolean isFinished() { return input.available() == 0; }
+                                @Override public boolean isReady() { return true; }
+                                @Override public void setReadListener(ReadListener listener) { }
+                            };
+                        }
+                        @Override
+                        public BufferedReader getReader() {
+                            return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+                        }
+                    };
+                }
+            }
             chain.doFilter(request, response);
             if (response.getStatus() >= 400) {
                 transactionManager.rollback(transaction);

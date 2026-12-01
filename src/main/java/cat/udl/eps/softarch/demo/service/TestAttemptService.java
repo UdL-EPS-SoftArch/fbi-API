@@ -54,7 +54,7 @@ public class TestAttemptService {
      */
     @Transactional
     public void submit(TestAttempt attempt) {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         Long testId = attempt.getTest().getId();
         testRepository.lockForContentChange(testId).orElseThrow();
 

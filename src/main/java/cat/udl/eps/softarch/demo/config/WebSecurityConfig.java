@@ -41,6 +41,8 @@ public class WebSecurityConfig {
         RateLimitService rateLimitService,
         LoginFailureEntryPoint loginFailureEntryPoint,
         PlatformTransactionManager transactionManager,
+        cat.udl.eps.softarch.demo.repository.TestAttemptRepository attempts,
+        cat.udl.eps.softarch.demo.repository.TestRepository tests,
         SessionService sessionService,
         SessionTokenLogoutHandler sessionTokenLogoutHandler) throws Exception {
         String[] publicReads = {
@@ -54,7 +56,7 @@ public class WebSecurityConfig {
                 "/leaderboards/search/globalSummary", // HomeFeedPathFilter maps /leaderboardSummary here
                 "/users/*", "/users/search/findByUsernameContaining"
         };
-        http.addFilterAfter(new QuestionTransactionFilter(transactionManager), AuthorizationFilter.class)
+        http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()
                 .requestMatchers("/password-changes/**").denyAll()

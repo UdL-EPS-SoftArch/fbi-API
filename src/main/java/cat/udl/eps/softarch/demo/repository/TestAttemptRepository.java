@@ -6,6 +6,7 @@ import cat.udl.eps.softarch.demo.domain.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
@@ -61,6 +62,15 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     @Query("SELECT a FROM TestAttempt a WHERE a.test.id = :testId AND a.status = 'SUBMITTED'")
     List<TestAttempt> listSubmittedByTestId(@Param("testId") Long testId);
+
+    @RestResource(exported = false)
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE TestAttempt a SET a.countsForLeaderboard = true " +
+           "WHERE a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
+           "AND a.user.role = 'STUDENT' AND a.test.testType = 'OFFICIAL' " +
+           "AND a.test.status = 'PUBLISHED' AND a.test.isPublic = true " +
+           "AND (a.countsForLeaderboard = false OR a.countsForLeaderboard IS NULL)")
+    void restoreEligibleAttempts();
 
     /** Submitted attempts that count for the rankings, for tests that are currently eligible (2.4.2). */
     @RestResource(exported = false)

@@ -77,6 +77,8 @@ public class LeaderboardService {
 
     @Transactional
     public void recalculateAll() {
+        // A submission made while its test was withdrawn becomes eligible on republication.
+        testAttemptRepository.restoreEligibleAttempts();
         // Ordered by user, test, submission time: the first attempt with a strictly higher score
         // becomes the personal best; equal scores later on do not replace it.
         Map<String, Best> bests = new LinkedHashMap<>();

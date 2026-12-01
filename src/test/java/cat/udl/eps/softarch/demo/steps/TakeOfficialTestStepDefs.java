@@ -198,4 +198,94 @@ public class TakeOfficialTestStepDefs {
 
     @Then("the official attempt contributes 2 points to both leaderboards")
     public void present() throws Exception { leaderboard(true); }
+    private MockHttpServletResponse firstConfirmation;
+    private MockHttpServletResponse secondConfirmation;
+
+    @Given("a {} starts a confirmation attempt with one answer")
+    public void confirmationAttempt(String role) throws Exception {
+        if (role.equals("admin")) student = "admin";
+        start();
+        changeAnswer();
+    }
+
+    @Then("the confirmation attempt has one answered and one unanswered question")
+    public void confirmationSummary() throws Exception {
+        JSONObject body = new JSONObject(request(get(attempt), new JSONObject()).getContentAsString());
+        assertEquals("IN_PROGRESS", body.getString("status"));
+        assertEquals(2, body.getJSONArray("questionIds").length());
+        saved();
+    }
+
+    @Then("the saved confirmation answer can be changed")
+    public void changeConfirmationAnswer() throws Exception {
+        MockHttpServletResponse response = request(patch(answer), new JSONObject().put("selectedOption", choices.get(0).get(1).getUri()));
+        assertEquals(200, response.getStatus(), response.getContentAsString());
+        assertSelection(choices.get(0).get(1));
+    }
+
+    @When("the confirmation attempt is submitted")
+    public void submitConfirmation() throws Exception {
+        firstConfirmation = request(patch(attempt), new JSONObject().put("status", "SUBMITTED"));
+        assertEquals(200, firstConfirmation.getStatus(), firstConfirmation.getContentAsString());
+    }
+
+    private void assertConfirmationResult(JSONObject body) throws JSONException {
+        assertEquals("SUBMITTED", body.getString("status"));
+        assertEquals(2, body.getInt("score"));
+        assertEquals(1, body.getInt("correctCount"));
+        assertEquals(0, body.getInt("incorrectCount"));
+        assertEquals(1, body.getInt("unansweredCount"));
+        assertFalse(body.isNull("submittedAt"));
+    }
+
+    @Then("the confirmation attempt is graded and locked")
+    public void confirmationLocked() throws Exception {
+        JSONObject before = new JSONObject(request(get(attempt), new JSONObject()).getContentAsString());
+        assertConfirmationResult(before);
+        assertEquals(409, request(patch(answer), new JSONObject().put("selectedOption", choices.get(0).get(1).getUri())).getStatus());
+        assertEquals(409, request(patch(attempt), new JSONObject().put("status", "ABANDONED")).getStatus());
+        assertSelection(choices.get(0).get(0));
+        JSONObject after = new JSONObject(request(get(attempt), new JSONObject()).getContentAsString());
+        assertConfirmationResult(after);
+        assertEquals(before.getString("submittedAt"), after.getString("submittedAt"));
+    }
+
+    @When("the confirmation request is repeated")
+    public void repeatConfirmation() throws Exception {
+        secondConfirmation = request(patch(attempt), new JSONObject().put("status", "SUBMITTED"));
+    }
+
+    @When("two confirmation requests are sent concurrently")
+    public void concurrentConfirmations() throws Exception {
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<MockHttpServletResponse> task = () -> {
+                start.await();
+                return request(patch(attempt), new JSONObject().put("status", "SUBMITTED"));
+            };
+            var first = executor.submit(task);
+            var second = executor.submit(task);
+            start.countDown();
+            firstConfirmation = first.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            secondConfirmation = second.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Then("both confirmations return the same graded attempt")
+    public void sameConfirmation() throws Exception {
+        assertEquals(200, firstConfirmation.getStatus(), firstConfirmation.getContentAsString());
+        assertEquals(200, secondConfirmation.getStatus(), secondConfirmation.getContentAsString());
+        JSONObject first = new JSONObject(firstConfirmation.getContentAsString());
+        JSONObject second = new JSONObject(secondConfirmation.getContentAsString());
+        assertConfirmationResult(first);
+        assertConfirmationResult(second);
+        assertEquals(first.getString("submittedAt"), second.getString("submittedAt"));
+        assertEquals(first.getJSONObject("_links").getJSONObject("self").getString("href"),
+                second.getJSONObject("_links").getJSONObject("self").getString("href"));
+        JSONObject answers = new JSONObject(request(get("/answerAttempts/search/findByAttempt").param("attempt", attempt), new JSONObject()).getContentAsString());
+        assertEquals(2, answers.getJSONObject("page").getInt("totalElements"));
+        JSONObject attempts = new JSONObject(request(get("/testAttempts/search/findByTest").param("test", test.getUri()), new JSONObject()).getContentAsString());
+        assertEquals(1, attempts.getJSONObject("page").getInt("totalElements"));
+    }
+
 }

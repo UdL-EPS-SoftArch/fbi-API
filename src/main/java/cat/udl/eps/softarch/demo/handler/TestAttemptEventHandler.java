@@ -1,6 +1,9 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Test;
+import cat.udl.eps.softarch.demo.config.QuestionTransactionFilter;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import cat.udl.eps.softarch.demo.domain.AttemptQuestion;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
@@ -93,6 +96,13 @@ public class TestAttemptEventHandler {
         if (!user.getUsername().equals(stored.getOwnerUsername())) {
             throw new AccessDeniedException("Only the user taking the test can modify the attempt");
         }
+        var requestAttributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        var request = requestAttributes.getRequest();
+        if (stored.getStatus() == TestAttempt.Status.SUBMITTED
+                && Boolean.TRUE.equals(request.getAttribute(QuestionTransactionFilter.SUBMISSION_RETRY))) {
+            request.setAttribute(QuestionTransactionFilter.SUBMISSION_RETRY, "completed");
+            return;
+        }
         // Submitted and abandoned attempts are final
         if (stored.getStatus() != TestAttempt.Status.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A finished attempt cannot be modified");
@@ -118,7 +128,9 @@ public class TestAttemptEventHandler {
     // means the attempt has just been submitted.
     @HandleAfterSave
     public void handleTestAttemptPostSave(TestAttempt attempt) {
-        if (attempt.getStatus() != TestAttempt.Status.SUBMITTED) {
+        var request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+        if ("completed".equals(request.getAttribute(QuestionTransactionFilter.SUBMISSION_RETRY))
+                || attempt.getStatus() != TestAttempt.Status.SUBMITTED) {
             return;
         }
         if (Boolean.TRUE.equals(attempt.getCountsForLeaderboard())) {

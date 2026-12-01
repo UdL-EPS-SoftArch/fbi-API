@@ -25,11 +25,11 @@ Feature: Define possible answers
     Then The response code is 204
     And The question of test "Practice SQL" has the options "Option 1, Option 3" in this order
 
-  Scenario: Another user cannot add options to the question
+  Scenario: Another user cannot see nor change the options of a draft test
     Given There is a registered user with username "another" and password "password" and email "another@sample.app"
     And I login as "another" with password "password"
-    When I add the option "Option 3" to the question of test "Practice SQL"
-    Then The response code is 403
+    When I change the option "Option 2" of test "Practice SQL" to "Hacked"
+    Then The response code is 404
     And The question of test "Practice SQL" has the options "Option 1, Option 2" in this order
 
   Scenario: Two identical options in the same question are rejected

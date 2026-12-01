@@ -10,6 +10,7 @@ public record PublicationCheck(boolean publishable, List<Requirement> requiremen
 
     public static final String HAS_QUESTIONS = "HAS_QUESTIONS";
     public static final String MIN_OPTIONS = "MIN_OPTIONS";
+    public static final String MAX_OPTIONS = "MAX_OPTIONS";
     public static final String ONE_CORRECT_OPTION = "ONE_CORRECT_OPTION";
     public static final String OFFICIAL_PUBLIC = "OFFICIAL_PUBLIC";
 

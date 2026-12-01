@@ -62,6 +62,26 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
            "FROM AnswerOption o JOIN o.question q JOIN q.test t LEFT JOIN t.author au WHERE o.id = :id")
     Optional<OptionSnapshot> findSnapshotById(@Param("id") Long id);
 
+    /** All the options of a question in the order defined by the author, without visibility filters. */
+    @RestResource(exported = false)
+    @Query("SELECT o FROM AnswerOption o WHERE o.question.id = :questionId ORDER BY o.orderIndex, o.id")
+    List<AnswerOption> listByQuestionId(@Param("questionId") Long questionId);
+
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(o) FROM AnswerOption o WHERE o.question.id = :questionId")
+    long countByQuestionId(@Param("questionId") Long questionId);
+
+    @RestResource(exported = false)
+    @Query("SELECT COALESCE(MAX(o.orderIndex), -1) FROM AnswerOption o WHERE o.question.id = :questionId")
+    Integer maxOrderIndex(@Param("questionId") Long questionId);
+
+    /** Whether another option of the question already has this text, ignoring case and surrounding blanks. */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(o) > 0 FROM AnswerOption o WHERE o.question.id = :questionId " +
+           "AND LOWER(TRIM(o.optionText)) = LOWER(TRIM(:text)) AND (:excludedId IS NULL OR o.id <> :excludedId)")
+    boolean existsDuplicate(@Param("questionId") Long questionId, @Param("text") String text,
+                            @Param("excludedId") Long excludedId);
+
     @RestResource(exported = false)
     boolean existsByIdAndQuestionId(Long id, Long questionId);
 

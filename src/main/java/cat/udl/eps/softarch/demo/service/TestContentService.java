@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.service;
 
+import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
@@ -52,7 +53,7 @@ public class TestContentService {
 
     /**
      * Publication checklist (US-EST-23 rules, shown by US-EST-39): at least one question, every
-     * question with at least two options and exactly one correct option, and an official test
+     * question with between two and six options and exactly one correct option, and an official test
      * must be public. Subject, title and non-negative scores are already enforced by bean validation.
      * Questions are numbered by their position in the test, starting at 1.
      */
@@ -83,6 +84,11 @@ public class TestContentService {
             requirements.add(new PublicationCheck.Requirement(PublicationCheck.MIN_OPTIONS, options >= 2,
                     "Question " + number + (options >= 2 ? " has at least two answer options"
                                                          : " needs at least two answer options"),
+                    target));
+            boolean withinMax = options <= AnswerOption.MAX_PER_QUESTION;
+            requirements.add(new PublicationCheck.Requirement(PublicationCheck.MAX_OPTIONS, withinMax,
+                    "Question " + number + (withinMax ? " has at most six answer options"
+                                                      : " has more than six answer options"),
                     target));
             String correctMessage = correct == 0 ? " has no correct answer"
                     : correct > 1 ? " has more than one correct answer"

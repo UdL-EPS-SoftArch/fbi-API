@@ -7,8 +7,10 @@ import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.rest.core.annotation.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RepositoryEventHandler
@@ -27,7 +29,22 @@ public class AnswerOptionEventHandler {
     public void handleAnswerOptionPreCreate(AnswerOption option) {
         // The question is an existing entity referenced by the request, not modified by it
         checkTargetQuestion(option.getQuestion(), CurrentUser.get());
+        // Locked before counting, so two concurrent requests cannot add a seventh option
         lockTest(option.getQuestion());
+        if (option.getQuestion() == null) {
+            return; // Rejected by @NotNull validation
+        }
+        Long questionId = option.getQuestion().getId();
+
+        if (answerOptionRepository.countByQuestionId(questionId) >= AnswerOption.MAX_PER_QUESTION) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A question can have at most six answer options");
+        }
+        checkNotDuplicate(questionId, option.getOptionText(), null);
+
+        // Without an explicit position, the new option goes after the existing ones
+        if (option.getOrderIndex() == null) {
+            option.setOrderIndex(answerOptionRepository.maxOrderIndex(questionId) + 1);
+        }
     }
 
     @HandleBeforeSave
@@ -44,6 +61,9 @@ public class AnswerOptionEventHandler {
         }
         checkTargetQuestion(option.getQuestion(), user);
         lockTest(option.getQuestion());
+        if (option.getQuestion() != null) {
+            checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
+        }
     }
 
     // A question has a single correct answer: marking an option unmarks the previous one.
@@ -78,6 +98,12 @@ public class AnswerOptionEventHandler {
     private void lockTest(Question question) {
         if (question != null && question.getTest() != null) {
             tests.lockForContentChange(question.getTest().getId()).orElseThrow();
+        }
+    }
+
+    private void checkNotDuplicate(Long questionId, String text, Long optionId) {
+        if (text != null && answerOptionRepository.existsDuplicate(questionId, text, optionId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate answer option");
         }
     }
 

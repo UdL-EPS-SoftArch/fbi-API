@@ -100,6 +100,13 @@ public class TestAttempt extends UriEntity<Long> {
     @CollectionTable(name = "attempt_question_snapshot", joinColumns = @JoinColumn(name = "attempt_id"))
     private java.util.Set<AttemptQuestion> gradingQuestions = new java.util.HashSet<>();
 
+    // Answer options as they were when the attempt started, so the review of a submitted attempt
+    // shows what the user took even if the test is edited later (US-EST-44)
+    @JsonIgnore
+    @ElementCollection
+    @CollectionTable(name = "attempt_option_snapshot", joinColumns = @JoinColumn(name = "attempt_id"))
+    private java.util.Set<AttemptOption> optionSnapshots = new java.util.HashSet<>();
+
     @JsonIgnore
     private Boolean gradingSnapshotRecorded;
 

@@ -5,6 +5,7 @@ import cat.udl.eps.softarch.demo.repository.*;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -187,6 +188,55 @@ public class AutomaticScoresStepDefs {
     public void rejected() {
         int status = steps.result.andReturn().getResponse().getStatus();
         assertTrue(status == 403 || status == 404 || status == 409, "Unexpected status " + status);
+    }
+
+    // US-EST-44: the review of the submitted attempt, built from what was recorded when it started
+    @When("the student opens the review of the scoring attempt")
+    public void openReview() throws Exception {
+        openReview("");
+    }
+
+    @When("the student opens the review of the scoring attempt filtered by {string}")
+    public void openFilteredReview(String outcome) throws Exception {
+        openReview("?outcome=" + outcome);
+    }
+
+    private void openReview(String query) throws Exception {
+        login(student);
+        steps.result = steps.mockMvc.perform(get(attempt + "/review" + query).accept(MediaType.APPLICATION_JSON)
+                .with(AuthenticationStepDefs.authenticate()));
+    }
+
+    private JSONObject reviewQuestion(int position) throws Exception {
+        JSONArray list = new JSONObject(steps.result.andReturn().getResponse().getContentAsString())
+                .getJSONArray("questions");
+        for (int i = 0; i < list.length(); i++) {
+            if (list.getJSONObject(i).getInt("position") == position) {
+                return list.getJSONObject(i);
+            }
+        }
+        return fail("Question " + position + " is not in the review");
+    }
+
+    @Then("the review marks question {int} as {string} with {int} points awarded of {int}")
+    public void reviewMarks(int position, String outcome, int awarded, int score) throws Exception {
+        JSONObject question = reviewQuestion(position);
+        assertEquals(outcome, question.getString("outcome"));
+        assertEquals(awarded, question.getInt("awardedScore"));
+        assertEquals(score, question.getInt("score"));
+    }
+
+    @Then("the review shows {string} as the correct answer of question {int}")
+    public void reviewCorrectAnswer(String text, int position) throws Exception {
+        assertEquals(text, reviewQuestion(position).getJSONObject("correctOption").getString("text"));
+    }
+
+    @Then("the review lists only question {int}")
+    public void reviewListsOnly(int position) throws Exception {
+        JSONArray list = new JSONObject(steps.result.andReturn().getResponse().getContentAsString())
+                .getJSONArray("questions");
+        assertEquals(1, list.length());
+        assertEquals(position, list.getJSONObject(0).getInt("position"));
     }
 
     @Then("the persisted attempt score remains {int}")

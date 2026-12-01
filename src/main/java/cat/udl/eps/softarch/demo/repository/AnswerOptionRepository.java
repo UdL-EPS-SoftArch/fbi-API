@@ -69,4 +69,10 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     @RestResource(exported = false)
     @Query("SELECT o FROM AnswerOption o JOIN FETCH o.question q WHERE q.test.id = :testId AND o.isCorrect = true")
     List<AnswerOption> listCorrectByTestId(@Param("testId") Long testId);
+
+    /** All the options of a test, without visibility filters (attempt snapshots and reviews). */
+    @RestResource(exported = false)
+    @Query("SELECT o FROM AnswerOption o JOIN FETCH o.question q WHERE q.test.id = :testId " +
+           "ORDER BY q.id, o.orderIndex, o.id")
+    List<AnswerOption> listByTestId(@Param("testId") Long testId);
 }

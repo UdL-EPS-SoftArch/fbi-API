@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.AnswerAttempt;
+import cat.udl.eps.softarch.demo.domain.AttemptOption;
 import cat.udl.eps.softarch.demo.domain.AttemptQuestion;
 import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Question;
@@ -71,17 +72,11 @@ public class TestAttemptService {
         if (Boolean.TRUE.equals(attempt.getGradingSnapshotRecorded())) {
             gradingQuestions = List.copyOf(attempt.getGradingQuestions());
         } else {
-            Map<Long, Long> correctOptions = new HashMap<>();
-            for (AnswerOption option : answerOptionRepository.listCorrectByTestId(testId)) {
-                correctOptions.putIfAbsent(option.getQuestion().getId(), option.getId());
-            }
             List<Long> originalIds = attempt.getQuestionIds();
-            gradingQuestions = currentQuestions.stream()
+            recordSnapshot(attempt, currentQuestions.stream()
                     .filter(question -> originalIds == null || originalIds.contains(question.getId()))
-                    .map(question -> new AttemptQuestion(question.getId(), question.getScore(), correctOptions.get(question.getId())))
-                    .toList();
-            attempt.getGradingQuestions().addAll(gradingQuestions);
-            attempt.setGradingSnapshotRecorded(true);
+                    .toList());
+            gradingQuestions = List.copyOf(attempt.getGradingQuestions());
         }
 
         int score = 0;
@@ -121,6 +116,32 @@ public class TestAttemptService {
                 ? 0
                 : (int) Duration.between(attempt.getStartedAt(), now).getSeconds());
         attempt.setCountsForLeaderboard(isEligibleForLeaderboard(attempt));
+    }
+
+    /**
+     * Records what the attempt is graded against: for each question its score, correct option and
+     * text, and the text of every option, as they are now. The review of a submitted attempt
+     * (US-EST-44) is built from this, so later edits of the test do not change it.
+     */
+    public void recordSnapshot(TestAttempt attempt, List<Question> questions) {
+        Long testId = attempt.getTest().getId();
+        Map<Long, Long> correctOptions = new HashMap<>();
+        for (AnswerOption option : answerOptionRepository.listCorrectByTestId(testId)) {
+            correctOptions.putIfAbsent(option.getQuestion().getId(), option.getId());
+        }
+        java.util.Set<Long> questionIds = new java.util.HashSet<>();
+        for (Question question : questions) {
+            questionIds.add(question.getId());
+            attempt.getGradingQuestions().add(new AttemptQuestion(question.getId(), question.getScore(),
+                    correctOptions.get(question.getId()), question.getQuestionText()));
+        }
+        for (AnswerOption option : answerOptionRepository.listByTestId(testId)) {
+            if (questionIds.contains(option.getQuestion().getId())) {
+                attempt.getOptionSnapshots().add(new AttemptOption(option.getQuestion().getId(), option.getId(),
+                        option.getOptionText(), option.getOrderIndex()));
+            }
+        }
+        attempt.setGradingSnapshotRecorded(true);
     }
 
     private boolean isCorrect(Long selectedOptionId, Long correctOptionId) {

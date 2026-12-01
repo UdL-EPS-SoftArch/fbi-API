@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.service;
 
+import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
@@ -60,6 +61,9 @@ public class TestContentService {
         for (QuestionRepository.QuestionOptionStats question : questions) {
             if (question.getOptionCount() < 2) {
                 problems.add("Question " + question.getQuestionId() + " needs at least two answer options");
+            }
+            if (question.getOptionCount() > AnswerOption.MAX_PER_QUESTION) {
+                problems.add("Question " + question.getQuestionId() + " has more than six answer options");
             }
             if (question.getCorrectCount() != 1) {
                 problems.add("Question " + question.getQuestionId() + " must have exactly one correct option");

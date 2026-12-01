@@ -59,6 +59,21 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     @Query("SELECT o FROM AnswerOption o WHERE o.question.id = :questionId ORDER BY o.orderIndex, o.id")
     List<AnswerOption> listByQuestionId(@Param("questionId") Long questionId);
 
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(o) FROM AnswerOption o WHERE o.question.id = :questionId")
+    long countByQuestionId(@Param("questionId") Long questionId);
+
+    @RestResource(exported = false)
+    @Query("SELECT COALESCE(MAX(o.orderIndex), -1) FROM AnswerOption o WHERE o.question.id = :questionId")
+    Integer maxOrderIndex(@Param("questionId") Long questionId);
+
+    /** Whether another option of the question already has this text, ignoring case and surrounding blanks. */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(o) > 0 FROM AnswerOption o WHERE o.question.id = :questionId " +
+           "AND LOWER(TRIM(o.optionText)) = LOWER(TRIM(:text)) AND (:excludedId IS NULL OR o.id <> :excludedId)")
+    boolean existsDuplicate(@Param("questionId") Long questionId, @Param("text") String text,
+                            @Param("excludedId") Long excludedId);
+
     /** Correct options of every question of a test, without visibility filters (server-side grading). */
     @RestResource(exported = false)
     @Query("SELECT o FROM AnswerOption o JOIN FETCH o.question q WHERE q.test.id = :testId AND o.isCorrect = true")

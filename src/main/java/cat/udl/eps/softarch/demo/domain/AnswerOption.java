@@ -15,6 +15,8 @@ import org.hibernate.validator.constraints.Length;
 @EqualsAndHashCode(callSuper = true)
 public class AnswerOption extends UriEntity<Long> {
 
+    public static final int MAX_PER_QUESTION = 6;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 public class TakeOfficialTestStepDefs {
     private final StepDefs steps;
@@ -47,6 +48,15 @@ public class TakeOfficialTestStepDefs {
 
     @Given("a published official attempt test")
     public void fixture() {
+        fixture(2);
+    }
+
+    @Given("a published official attempt test with three questions")
+    public void resultsFixture() {
+        fixture(3);
+    }
+
+    private void fixture(int questionCount) {
         student = "attempt-" + UUID.randomUUID();
         User user = new User();
         user.setUsername(student);
@@ -65,7 +75,7 @@ public class TakeOfficialTestStepDefs {
         test.setStatus(Test.Status.PUBLISHED);
         test.setIsPublic(true);
         test = tests.save(test);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < questionCount; i++) {
             Question question = new Question();
             question.setTest(test);
             question.setQuestionText("Question " + i);
@@ -206,6 +216,53 @@ public class TakeOfficialTestStepDefs {
         if (role.equals("admin")) student = "admin";
         start();
         changeAnswer();
+    }
+
+    @Given("a {} answers two questions of the results attempt")
+    public void answerResultsAttempt(String role) throws Exception {
+        confirmationAttempt(role);
+        answerSecond();
+    }
+
+    @When("I retrieve the results attempt")
+    public void retrieveResultsAttempt() throws Exception {
+        retrieveResultsAttempt(attempt);
+    }
+
+    @When("the test author changes the score of the first results question to {int}")
+    public void changeResultsQuestionScore(int score) throws Exception {
+        login("admin");
+        MockHttpServletResponse response = request(patch(items.getFirst().getUri()), new JSONObject().put("score", score));
+        assertEquals(200, response.getStatus(), response.getContentAsString());
+        assertEquals(score, new JSONObject(response.getContentAsString()).getInt("score"));
+    }
+
+    @When("the owner opens the results attempt from their history")
+    public void openResultsFromHistory() throws Exception {
+        login(student);
+        String ownerUri = users.findByUsername(student).orElseThrow().getUri();
+        MockHttpServletResponse history = request(
+                get("/testAttempts/search/findByUser").param("user", ownerUri), new JSONObject());
+        assertEquals(200, history.getStatus(), history.getContentAsString());
+        JSONObject body = new JSONObject(history.getContentAsString());
+        assertEquals(1, body.getJSONObject("page").getInt("totalElements"));
+        JSONObject entry = body.getJSONObject("_embedded").getJSONArray("testAttempts").getJSONObject(0);
+        retrieveResultsAttempt(entry.getJSONObject("_links").getJSONObject("self").getString("href"));
+    }
+
+    private void retrieveResultsAttempt(String uri) throws Exception {
+        steps.result = steps.mockMvc.perform(get(uri).accept(MediaType.APPLICATION_JSON)
+                .with(AuthenticationStepDefs.authenticate()));
+    }
+
+    @Then("the results summary has {int} of {int} points with one correct, one incorrect and one unanswered question")
+    public void resultsSummary(int score, int maxScore) throws Exception {
+        steps.result.andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.score").value(score))
+                .andExpect(jsonPath("$.correctCount").value(1))
+                .andExpect(jsonPath("$.incorrectCount").value(1))
+                .andExpect(jsonPath("$.unansweredCount").value(1))
+                .andExpect(jsonPath("$.maxScore").value(maxScore));
     }
 
     @Then("the confirmation attempt has one answered and one unanswered question")

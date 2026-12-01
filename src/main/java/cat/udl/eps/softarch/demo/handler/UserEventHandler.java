@@ -58,13 +58,13 @@ public class UserEventHandler {
         user.setRole(User.Role.STUDENT);
         // New accounts cannot log in until they open the link sent by email (US-AUT-07)
         user.setEmailVerified(false);
+
         user.setShowFullName(false);
         user.setShowEmail(false);
 
         // Only internal addresses are kept, so the first login cannot send anyone outside (US-AUT-05)
         if (!ReturnAddressService.isInternal(user.getReturnTo())) {
             user.setReturnTo(null);
-        }
     }
 
     @HandleBeforeSave

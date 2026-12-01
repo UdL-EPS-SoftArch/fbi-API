@@ -4,6 +4,8 @@ import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
+import cat.udl.eps.softarch.demo.repository.TestRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -14,8 +16,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RepositoryEventHandler
 public class AnswerOptionEventHandler {
     final AnswerOptionRepository answerOptionRepository;
+    final TestRepository tests;
+    final JdbcTemplate jdbc;
 
-    public AnswerOptionEventHandler(AnswerOptionRepository answerOptionRepository) {
+    public AnswerOptionEventHandler(AnswerOptionRepository answerOptionRepository, TestRepository tests, JdbcTemplate jdbc) {
+        this.tests = tests;
+        this.jdbc = jdbc;
         this.answerOptionRepository = answerOptionRepository;
     }
 
@@ -23,6 +29,7 @@ public class AnswerOptionEventHandler {
     public void handleAnswerOptionPreCreate(AnswerOption option) {
         // The question is an existing entity referenced by the request, not modified by it
         checkTargetQuestion(option.getQuestion(), CurrentUser.get());
+<<<<<<< HEAD
         if (option.getQuestion() == null) {
             return; // Rejected by @NotNull validation
         }
@@ -37,6 +44,9 @@ public class AnswerOptionEventHandler {
         if (option.getOrderIndex() == null) {
             option.setOrderIndex(answerOptionRepository.maxOrderIndex(questionId) + 1);
         }
+=======
+        lockTest(option.getQuestion());
+>>>>>>> dev
     }
 
     @HandleBeforeSave
@@ -52,14 +62,47 @@ public class AnswerOptionEventHandler {
             throw new AccessDeniedException("Only the test author can manage its answer options");
         }
         checkTargetQuestion(option.getQuestion(), user);
+<<<<<<< HEAD
         if (option.getQuestion() != null) {
             checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
+=======
+        lockTest(option.getQuestion());
+    }
+
+    // A question has a single correct answer: marking an option unmarks the previous one.
+    // It runs after saving because a new option has no id before (QuestionTransactionFilter
+    // keeps both writes in the request transaction).
+    @HandleAfterCreate
+    public void handleAnswerOptionPostCreate(AnswerOption option) {
+        unmarkOtherCorrectOptions(option);
+    }
+
+    @HandleAfterSave
+    public void handleAnswerOptionPostSave(AnswerOption option) {
+        unmarkOtherCorrectOptions(option);
+    }
+
+    private void unmarkOtherCorrectOptions(AnswerOption option) {
+        if (Boolean.TRUE.equals(option.getIsCorrect()) && option.getQuestion() != null) {
+            answerOptionRepository.unmarkOtherCorrectOptions(option.getQuestion().getId(), option.getId());
+>>>>>>> dev
         }
     }
 
     @HandleBeforeDelete
     public void handleAnswerOptionPreDelete(AnswerOption option) {
         checkTargetQuestion(option.getQuestion(), CurrentUser.get());
+        lockTest(option.getQuestion());
+        jdbc.update("UPDATE attempt_question_snapshot SET selected_option_id = ? WHERE question_id = ? " +
+                "AND attempt_id IN (SELECT attempt_id FROM answer_attempt WHERE selected_option_id = ?)",
+                option.getId(), option.getQuestion().getId(), option.getId());
+        jdbc.update("UPDATE answer_attempt SET selected_option_id = NULL WHERE selected_option_id = ?", option.getId());
+    }
+
+    private void lockTest(Question question) {
+        if (question != null && question.getTest() != null) {
+            tests.lockForContentChange(question.getTest().getId()).orElseThrow();
+        }
     }
 
     private void checkNotDuplicate(Long questionId, String text, Long optionId) {

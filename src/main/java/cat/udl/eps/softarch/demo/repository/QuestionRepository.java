@@ -36,6 +36,14 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
     @Query("SELECT q FROM Question q WHERE q.test = :test AND (" + VISIBILITY_CLAUSE + ") ORDER BY q.orderIndex")
     Page<Question> findByTest(@Param("test") Test test, Pageable pageable);
 
+    @RestResource(path = "incompleteForPreview", rel = "incompleteForPreview")
+    @Query("SELECT q FROM Question q WHERE q.test.id = :testId AND q.test.status = 'DRAFT' " +
+           "AND (q.test.author.username = ?#{authentication.name} OR ?#{hasRole('ADMIN')} = true) " +
+           "AND ((SELECT COUNT(o) FROM AnswerOption o WHERE o.question = q) < 2 " +
+           "OR (SELECT COUNT(o) FROM AnswerOption o WHERE o.question = q AND o.isCorrect = true) <> 1) " +
+           "ORDER BY q.orderIndex, q.id")
+    List<Question> findIncompleteForPreview(@Param("testId") Long testId);
+
     /** Values as stored in the database (never the entity merged with the request body). */
     interface QuestionSnapshot {
         Long getTestId();
@@ -59,6 +67,10 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
     Long sumScoresByTestId(@Param("testId") Long testId);
 
     /** Number of options and of correct options of each question of a test (publication checks, 2.4.4). */
+    /** Number of questions of a test, shown in the catalog (US-COM-03); internal use only. */
+    @RestResource(exported = false)
+    long countByTestId(Long testId);
+
     interface QuestionOptionStats {
         Long getQuestionId();
         Long getOptionCount();

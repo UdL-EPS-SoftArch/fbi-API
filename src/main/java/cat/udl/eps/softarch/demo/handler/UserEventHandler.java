@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.handler;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.service.EmailVerificationService;
+import cat.udl.eps.softarch.demo.service.ReturnAddressService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.rest.core.annotation.HandleAfterCreate;
@@ -11,6 +12,7 @@ import org.springframework.data.rest.core.annotation.HandleAfterLinkSave;
 import org.springframework.data.rest.core.annotation.HandleAfterSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
 import org.springframework.data.rest.core.annotation.HandleBeforeDelete;
+import org.springframework.data.rest.core.annotation.HandleBeforeLinkDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeLinkSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
@@ -56,6 +58,10 @@ public class UserEventHandler {
         user.setRole(User.Role.STUDENT);
         // New accounts cannot log in until they open the link sent by email (US-AUT-07)
         user.setEmailVerified(false);
+        // Only internal addresses are kept, so the first login cannot send anyone outside (US-AUT-05)
+        if (!ReturnAddressService.isInternal(user.getReturnTo())) {
+            user.setReturnTo(null);
+        }
     }
 
     @HandleBeforeSave
@@ -84,8 +90,10 @@ public class UserEventHandler {
     }
 
     @HandleBeforeLinkSave
-    public void handleUserPreLinkSave(User user, Object o) {
-        logger.info("Before linking: {} to {}", user.toString(), o.toString());
+    @HandleBeforeLinkDelete
+    public void handleUserPreLinkChange(User user, Object o) {
+        logger.info("Rejected link change on user {}", user.getId());
+        CurrentUser.denyRelationChange();
     }
 
     @HandleAfterCreate

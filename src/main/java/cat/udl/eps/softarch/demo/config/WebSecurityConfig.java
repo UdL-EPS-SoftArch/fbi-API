@@ -48,8 +48,9 @@ public class WebSecurityConfig {
                 "/subjects", "/subjects/*", "/subjects/search/findByName", "/subjects/search/findByNameContainingIgnoreCase",
                 "/tests", "/tests/*", "/tests/search/findByAuthor", "/tests/search/findBySubject", "/tests/search/findByTitleContaining",
                 "/tests/search/findPublicPublishedBySubject", "/tests/search/featured", // HomeFeedPathFilter maps /featuredTests here
+                "/tests/search/catalog", "/tests/search/catalogByPopularity", // Catalog search (US-COM-04)
                 "/badges", "/badges/*", "/badges/search/findByName", "/badges/search/findByIsActive",
-                "/leaderboards", "/leaderboards/*", "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc", "/leaderboards/search/findBySubjectOrderByRankAsc", "/leaderboards/search/findByUser",
+                "/leaderboardPeriods", "/leaderboardPeriods/*", "/leaderboards", "/leaderboards/*", "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc", "/leaderboards/search/findBySubjectOrderByRankAsc", "/leaderboards/search/findByUser",
                 "/leaderboards/search/globalSummary", // HomeFeedPathFilter maps /leaderboardSummary here
                 "/users/*", "/users/search/findByUsernameContaining"
         };
@@ -69,6 +70,10 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/subjects/*", "/tests/*", "/badges/*", "/leaderboards/*").permitAll() // Public area for visitors
                 .requestMatchers(HttpMethod.GET, publicReads).permitAll()
                 .requestMatchers(HttpMethod.HEAD, publicReads).permitAll()
+                .requestMatchers(HttpMethod.POST, "/*/*/*/**").denyAll()
+                .requestMatchers(HttpMethod.PUT, "/*/*/*/**").denyAll()
+                .requestMatchers(HttpMethod.PATCH, "/*/*/*/**").denyAll()
+                .requestMatchers(HttpMethod.DELETE, "/*/*/*/**").denyAll()
                 .requestMatchers(HttpMethod.GET, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/*/*").authenticated()

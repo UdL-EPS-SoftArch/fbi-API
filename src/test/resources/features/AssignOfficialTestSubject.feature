@@ -17,6 +17,9 @@ Feature: Assign an official test to a subject
     Then The response code is 200
     And The test "Movable exam" belongs to the subject "New subject"
     Given A student has submitted the test "Movable exam"
+    When I change the type of the test "Movable exam" to "CUSTOM"
+    Then The response code is 409
+    And The error message is "The type of a test cannot be changed once it has recorded results"
     When I change the subject of the test "Movable exam" to "Original subject"
     Then The response code is 409
     And The error message is "The subject of an official test cannot be changed once it has recorded results"

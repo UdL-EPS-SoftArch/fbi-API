@@ -79,6 +79,7 @@ public class TestEventHandler {
             }
         }
         checkOfficialByAdmin(test, user);
+        checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
@@ -115,6 +116,14 @@ public class TestEventHandler {
     private void checkOfficialByAdmin(Test test, User user) {
         if (test.getTestType() == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
             throw new AccessDeniedException("Only administrators can manage official tests");
+        }
+    }
+
+    // Otherwise an official test with results could be made custom to get around the subject rule
+    private void checkTypeChange(Test test, TestRepository.TestSnapshot stored) {
+        if (test.getTestType() != stored.getTestType() && testAttemptRepository.hasRecordedResults(test.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The type of a test cannot be changed once it has recorded results");
         }
     }
 

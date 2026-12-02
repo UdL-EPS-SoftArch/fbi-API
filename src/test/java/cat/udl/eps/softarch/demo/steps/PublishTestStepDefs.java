@@ -189,6 +189,18 @@ public class PublishTestStepDefs {
                 .andDo(print());
     }
 
+    @When("I change the type of the test {string} to {string}")
+    public void iChangeTheTypeOfTheTest(String title, String type) throws Throwable {
+        stepDefs.result = stepDefs.mockMvc.perform(
+                patch(findTest(title).getUri())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new JSONObject().put("testType", type).toString())
+                        .characterEncoding(StandardCharsets.UTF_8)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .with(AuthenticationStepDefs.authenticate()))
+                .andDo(print());
+    }
+
     @And("The test {string} belongs to the subject {string}")
     public void theTestBelongsToTheSubject(String title, String subjectName) {
         assertEquals(subjectRepository.findByName(subjectName).getFirst().getId(),

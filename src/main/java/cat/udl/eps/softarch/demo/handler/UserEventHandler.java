@@ -65,6 +65,7 @@ public class UserEventHandler {
         // Only internal addresses are kept, so the first login cannot send anyone outside (US-AUT-05)
         if (!ReturnAddressService.isInternal(user.getReturnTo())) {
             user.setReturnTo(null);
+        }
     }
 
     @HandleBeforeSave

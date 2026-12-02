@@ -72,11 +72,13 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
            "AND (a.countsForLeaderboard = false OR a.countsForLeaderboard IS NULL)")
     void restoreEligibleAttempts();
 
-    /** Submitted attempts that count for the rankings, for tests that are currently eligible (2.4.2). */
+    /** Eligible submissions in the active period. A period without a start includes legacy results. */
     @RestResource(exported = false)
     @Query("SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject s " +
            "WHERE a.countsForLeaderboard = true AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
            "AND t.testType = 'OFFICIAL' AND t.status = 'PUBLISHED' AND t.isPublic = true AND u.role = 'STUDENT' " +
+           "AND NOT EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.endsAt IS NULL AND p.startsAt IS NOT NULL " +
+           "AND (a.submittedAt IS NULL OR a.submittedAt < p.startsAt)) " +
            "ORDER BY u.id, t.id, a.submittedAt, a.id")
     List<TestAttempt> listEligibleForRanking();
 

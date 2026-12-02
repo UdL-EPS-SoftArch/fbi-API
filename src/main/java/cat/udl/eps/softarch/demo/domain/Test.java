@@ -88,6 +88,11 @@ public class Test extends UriEntity<Long> {
 
     private Integer year;
 
+    // Where the content of an official test comes from, e.g. "Final exam, June 2025" (US-ADM-08)
+    @Length(max = 200, message = "The source can have at most 200 characters")
+    @Column(length = 200)
+    private String source;
+
     @PositiveOrZero
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer maxScore = 0;

@@ -7,7 +7,7 @@ import org.springframework.data.rest.core.config.Projection;
 import java.util.Set;
 
 /**
- * Public detail page of a test (US-COM-05): title, subject name, year, type, difficulty, tags,
+ * Public detail page of a test (US-COM-05): title, subject name, year, source, type, difficulty, tags,
  * number of questions and, for custom tests, the author's public name. Use it with
  * ?projection=testDetail. It never includes questions, answer options or correct answers.
  */
@@ -18,6 +18,8 @@ public interface TestDetailProjection {
     SubjectExcerpt getSubject();
 
     Integer getYear();
+
+    String getSource();
 
     Test.TestType getTestType();
 

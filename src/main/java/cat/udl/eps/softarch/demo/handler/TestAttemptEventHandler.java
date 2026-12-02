@@ -4,7 +4,6 @@ import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.config.QuestionTransactionFilter;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import cat.udl.eps.softarch.demo.domain.AttemptQuestion;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
@@ -67,14 +66,7 @@ public class TestAttemptEventHandler {
         }
         tests.lockForContentChange(test.getId()).orElseThrow();
         var testQuestions = questions.listByTestId(test.getId());
-        var correctOptions = new java.util.HashMap<Long, Long>();
-        options.listCorrectByTestId(test.getId()).forEach(option ->
-                correctOptions.putIfAbsent(option.getQuestion().getId(), option.getId()));
-        for (var question : testQuestions) {
-            attempt.getGradingQuestions().add(new AttemptQuestion(question.getId(), question.getScore(),
-                    correctOptions.get(question.getId())));
-        }
-        attempt.setGradingSnapshotRecorded(true);
+        testAttemptService.recordSnapshot(attempt, testQuestions);
         attempt.setQuestionIds(new java.util.ArrayList<>(testQuestions.stream().map(q -> q.getId()).toList()));
         attempt.setQuestionOrderRecorded(true);
         attempt.setAttemptNumber((int) testAttemptRepository.countByUserAndTest(user, test) + 1);

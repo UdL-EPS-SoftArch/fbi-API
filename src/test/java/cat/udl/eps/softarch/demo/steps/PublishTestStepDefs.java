@@ -161,6 +161,14 @@ public class PublishTestStepDefs {
         assertEquals(Test.Status.valueOf(status), findTest(title).getStatus());
     }
 
+    @And("The test {string} is a private custom test authored by {string}")
+    public void theTestIsAPrivateCustomTestAuthoredBy(String title, String username) {
+        Test test = findTest(title);
+        assertEquals(Test.TestType.CUSTOM, test.getTestType());
+        assertEquals(username, test.getAuthor().getUsername());
+        assertEquals(Boolean.FALSE, test.getIsPublic());
+    }
+
     private Test findTest(String title) {
         return testRepository.findByTitle(title).getFirst();
     }

@@ -12,9 +12,11 @@ import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.domain.Test;
+import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.SubjectRepository;
+import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import io.cucumber.java.en.And;
@@ -34,10 +36,14 @@ public class PublishTestStepDefs {
     private final QuestionRepository questionRepository;
     private final AnswerOptionRepository answerOptionRepository;
 
+    private final TestAttemptRepository testAttemptRepository;
+
     public PublishTestStepDefs(StepDefs stepDefs, UserRepository userRepository,
                                SubjectRepository subjectRepository, TestRepository testRepository,
                                QuestionRepository questionRepository,
-                               AnswerOptionRepository answerOptionRepository) {
+                               AnswerOptionRepository answerOptionRepository,
+                               TestAttemptRepository testAttemptRepository) {
+        this.testAttemptRepository = testAttemptRepository;
         this.stepDefs = stepDefs;
         this.userRepository = userRepository;
         this.subjectRepository = subjectRepository;
@@ -167,6 +173,36 @@ public class PublishTestStepDefs {
         assertEquals(Test.TestType.CUSTOM, test.getTestType());
         assertEquals(username, test.getAuthor().getUsername());
         assertEquals(Boolean.FALSE, test.getIsPublic());
+    }
+
+    @When("I change the subject of the test {string} to {string}")
+    public void iChangeTheSubjectOfTheTest(String title, String subjectName) throws Throwable {
+        JSONObject changes = new JSONObject()
+                .put("subject", subjectRepository.findByName(subjectName).getFirst().getUri());
+        stepDefs.result = stepDefs.mockMvc.perform(
+                patch(findTest(title).getUri())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(changes.toString())
+                        .characterEncoding(StandardCharsets.UTF_8)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .with(AuthenticationStepDefs.authenticate()))
+                .andDo(print());
+    }
+
+    @And("The test {string} belongs to the subject {string}")
+    public void theTestBelongsToTheSubject(String title, String subjectName) {
+        assertEquals(subjectRepository.findByName(subjectName).getFirst().getId(),
+                findTest(title).getSubject().getId());
+    }
+
+    @And("A student has submitted the test {string}")
+    public void aStudentHasSubmittedTheTest(String title) {
+        TestAttempt attempt = new TestAttempt();
+        attempt.setTest(findTest(title));
+        attempt.setUser(userRepository.findByUsername("demo").orElseThrow());
+        attempt.setAttemptType(TestAttempt.AttemptType.REGULAR);
+        attempt.setStatus(TestAttempt.Status.SUBMITTED);
+        testAttemptRepository.save(attempt);
     }
 
     private Test findTest(String title) {

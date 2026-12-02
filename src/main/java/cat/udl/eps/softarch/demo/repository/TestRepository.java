@@ -133,13 +133,15 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
         Test.Status getStatus();
 
         Test.TestType getTestType();
+
+        Long getSubjectId();
     }
 
     // REQUIRES_NEW: runs in its own session, so it always sees the committed row and never the
     // entity that Spring Data REST has already merged with the JSON of the current request.
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType " +
+    @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType, t.subject.id AS subjectId " +
            "FROM Test t LEFT JOIN t.author u WHERE t.id = :id")
     Optional<TestSnapshot> findSnapshotById(@Param("id") Long id);
 }

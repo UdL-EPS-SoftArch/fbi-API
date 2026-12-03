@@ -61,10 +61,9 @@ public class TestAttemptEventHandler {
         if (test == null) {
             return; // Rejected by @NotNull validation
         }
-        if (!admin) {
-            checkAvailable(test, user);
-        }
         tests.lockForContentChange(test.getId()).orElseThrow();
+        TestRepository.TestSnapshot storedTest = tests.findSnapshotById(test.getId()).orElseThrow();
+        checkAvailable(storedTest, user, admin);
         var testQuestions = questions.listByTestId(test.getId());
         testAttemptService.recordSnapshot(attempt, testQuestions);
         attempt.setQuestionIds(new java.util.ArrayList<>(testQuestions.stream().map(q -> q.getId()).toList()));
@@ -145,10 +144,13 @@ public class TestAttemptEventHandler {
         throw new AccessDeniedException("Test attempts cannot be deleted");
     }
 
-    private void checkAvailable(Test test, User user) {
-        boolean isAuthor = user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()));
+    private void checkAvailable(TestRepository.TestSnapshot test, User user, boolean admin) {
+        boolean custom = test.getTestType() == Test.TestType.CUSTOM;
+        if (admin && !custom) {
+            return; // Administrators can validate official tests before publication.
+        }
         boolean available = test.getStatus() == Test.Status.PUBLISHED
-                && (Boolean.TRUE.equals(test.getIsPublic()) || isAuthor);
+                && (custom || Boolean.TRUE.equals(test.getIsPublic()) || user.getUsername().equals(test.getAuthorUsername()));
         if (!available) {
             throw new AccessDeniedException("This test is not available");
         }

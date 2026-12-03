@@ -142,6 +142,7 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
 
         Test.TestType getTestType();
 
+        Boolean getIsPublic();
         String getModerationReason();
     }
 

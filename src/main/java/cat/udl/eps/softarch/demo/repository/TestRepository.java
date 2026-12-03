@@ -42,6 +42,14 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE t.author = :user AND (" + VISIBILITY_CLAUSE + ")")
     Page<Test> findByAuthor(@Param("user") User author, Pageable pageable);
 
+    @RestResource(path = "myTests", rel = "myTests")
+    @Query("""
+        SELECT t FROM Test t
+        WHERE t.author.username = ?#{authentication.name} AND t.testType = 'CUSTOM'
+        AND (:status IS NULL OR t.status = :status)
+        """)
+    Page<Test> findMyTests(@Param("status") Test.Status status, Pageable pageable);
+
     @RestResource(exported = false)
     @Query("""
         SELECT t FROM Test t
@@ -135,13 +143,15 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
         Test.TestType getTestType();
 
         Boolean getIsPublic();
+        String getModerationReason();
     }
 
     // REQUIRES_NEW: runs in its own session, so it always sees the committed row and never the
     // entity that Spring Data REST has already merged with the JSON of the current request.
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType, t.isPublic AS isPublic " +
+    @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType, " +
+           "t.moderationReason AS moderationReason " +
            "FROM Test t LEFT JOIN t.author u WHERE t.id = :id")
     Optional<TestSnapshot> findSnapshotById(@Param("id") Long id);
 }

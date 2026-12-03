@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,22 +39,6 @@ public class LeaderboardService {
                               LeaderboardRepository leaderboardRepository) {
         this.testAttemptRepository = testAttemptRepository;
         this.leaderboardRepository = leaderboardRepository;
-    }
-
-    /** Best attempt of one user on one test, plus what it cost to reach it (tie-breakers). */
-    private static final class Best {
-        final User user;
-        final Subject subject;
-        int score = -1;
-        int attemptsToBest;
-        long secondsToBest;
-        int attemptsSoFar;
-        long secondsSoFar;
-
-        Best(User user, Subject subject) {
-            this.user = user;
-            this.subject = subject;
-        }
     }
 
     /** Aggregated score and tie-breakers for one user. */
@@ -82,31 +67,18 @@ public class LeaderboardService {
         testAttemptRepository.restoreEligibleAttempts();
         // Eligible attempts are ordered by user, test, submission time and ID.
         Map<String, Totals> subjectTotals = new LinkedHashMap<>();
-        Map<String, Best> bests = new LinkedHashMap<>();
+        Set<String> countedTests = new HashSet<>();
         for (TestAttempt attempt : testAttemptRepository.listEligibleForRanking()) {
+            User user = attempt.getUser();
+            if (!countedTests.add(user.getId() + ":" + attempt.getTest().getId())) {
+                continue;
+            }
+            Subject subject = attempt.getTest().getSubject();
             int score = attempt.getScore() == null ? 0 : attempt.getScore();
             int seconds = attempt.getDurationSeconds() == null ? 0 : attempt.getDurationSeconds();
-            String key = attempt.getUser().getId() + ":" + attempt.getTest().getId();
-            Best best = bests.computeIfAbsent(key,
-                    k -> new Best(attempt.getUser(), attempt.getTest().getSubject()));
-            best.attemptsSoFar++;
-            best.secondsSoFar += seconds;
-            if (best.attemptsSoFar == 1) {
-                String subjectKey = best.user.getId() + ":" + best.subject.getId();
-                subjectTotals.computeIfAbsent(subjectKey, k -> new Totals(best.user, best.subject))
-                        .add(score, 1, seconds);
-            }
-            if (score > best.score) {
-                best.score = score;
-                best.attemptsToBest = best.attemptsSoFar;
-                best.secondsToBest = best.secondsSoFar;
-            }
-        }
-
-        Map<Long, Totals> globalTotals = new LinkedHashMap<>();
-        for (Best best : bests.values()) {
-            globalTotals.computeIfAbsent(best.user.getId(),
-                    k -> new Totals(best.user, null)).add(best.score, best.attemptsToBest, best.secondsToBest);
+            String subjectKey = user.getId() + ":" + subject.getId();
+            subjectTotals.computeIfAbsent(subjectKey, ignored -> new Totals(user, subject))
+                    .add(score, 1, seconds);
         }
 
         Map<String, Leaderboard> existing = new HashMap<>();
@@ -119,8 +91,11 @@ public class LeaderboardService {
         Set<Leaderboard> used = Collections.newSetFromMap(new IdentityHashMap<>());
         Instant now = Instant.now();
         Map<Long, List<Totals>> totalsBySubject = new LinkedHashMap<>();
+        Map<Long, Totals> globalTotals = new LinkedHashMap<>();
         for (Totals total : subjectTotals.values()) {
             totalsBySubject.computeIfAbsent(total.subject.getId(), ignored -> new ArrayList<>()).add(total);
+            globalTotals.computeIfAbsent(total.user.getId(), ignored -> new Totals(total.user, null))
+                    .add(total.score, total.attempts, total.seconds);
         }
         for (List<Totals> subjectRanking : totalsBySubject.values()) {
             store(subjectRanking, Leaderboard.LeaderboardType.SUBJECT, existing, used, now);

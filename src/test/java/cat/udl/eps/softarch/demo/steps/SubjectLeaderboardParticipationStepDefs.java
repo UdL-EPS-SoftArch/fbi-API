@@ -63,7 +63,7 @@ public class SubjectLeaderboardParticipationStepDefs {
     private final List<Long> testIds = new ArrayList<>();
     private final List<Long> questionIds = new ArrayList<>();
     private final List<Long> optionIds = new ArrayList<>();
-    private Subject subject;
+    private final Map<String, Subject> fixtureSubjects = new HashMap<>();
 
     public SubjectLeaderboardParticipationStepDefs(StepDefs steps, AuthenticationStepDefs authentication,
             UserRepository users, SubjectRepository subjects, TestRepository tests,
@@ -83,12 +83,17 @@ public class SubjectLeaderboardParticipationStepDefs {
 
     @Given("the following published tests for a subject leaderboard")
     public void publishedTests(DataTable table) {
-        String suffix = UUID.randomUUID().toString();
-        Subject fixture = new Subject();
-        fixture.setName("Participation " + suffix);
-        subject = subjects.save(fixture);
+        preparePublishedTests(table, List.of("student", "rival"));
+    }
 
-        for (String name : List.of("student", "rival")) {
+    @Given("the following published tests for the global leaderboard")
+    public void globalPublishedTests(DataTable table) {
+        preparePublishedTests(table, List.of("student", "rival", "custom-only"));
+    }
+
+    private void preparePublishedTests(DataTable table, List<String> participants) {
+        String suffix = UUID.randomUUID().toString();
+        for (String name : participants) {
             User student = new User();
             student.setUsername(name + "-" + suffix);
             student.setEmail(student.getUsername() + "@example.test");
@@ -100,6 +105,12 @@ public class SubjectLeaderboardParticipationStepDefs {
         User administrator = users.findByUsername("admin").orElseThrow();
         for (Map<String, String> row : table.asMaps()) {
             String name = row.get("test");
+            String subjectName = row.getOrDefault("subject", "Participation");
+            Subject subject = fixtureSubjects.computeIfAbsent(subjectName, key -> {
+                Subject fixture = new Subject();
+                fixture.setName(key + " " + suffix);
+                return subjects.save(fixture);
+            });
             Test test = new Test();
             test.setTitle(name + " " + suffix);
             test.setSubject(subject);
@@ -148,7 +159,8 @@ public class SubjectLeaderboardParticipationStepDefs {
     @When("{string} submits {string} with correct answers to questions {string} as {string}")
     public void submitAttempt(String student, String testName, String answeredQuestions, String alias) throws Exception {
         PublishedTest published = publishedTests.get(testName);
-        Attempt attempt = startAttempt(students.get(student), published.test());
+        User participant = student.equals("admin") ? users.findByUsername("admin").orElseThrow() : students.get(student);
+        Attempt attempt = startAttempt(participant, published.test());
         for (String number : answeredQuestions.split(",")) {
             AnswerOption option = published.correctOptions().get(Integer.parseInt(number.strip()) - 1);
             sendJson(post("/answerAttempts"), Map.of(
@@ -194,6 +206,7 @@ public class SubjectLeaderboardParticipationStepDefs {
     @Then("the participation leaderboard contains")
     public void assertLeaderboard(DataTable table) throws Exception {
         authentication.iMNotLoggedIn();
+        Subject subject = fixtureSubjects.get("Participation");
         JsonNode subjectResource = body(request(get(subject.getUri())).andExpect(status().isOk()));
         String href = subjectResource.path("_links").path("leaderboard").path("href").asString();
         JsonNode leaderboard = body(request(get(URI.create(href))
@@ -225,7 +238,11 @@ public class SubjectLeaderboardParticipationStepDefs {
         return steps.mapper.readTree(result.andReturn().getResponse().getContentAsString());
     }
 
-    @After("@US-EST-05")
+    String fixtureUsername(String alias) {
+        return students.get(alias).getUsername();
+    }
+
+    @After("@US-EST-05 or @US-EST-06")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);
@@ -239,9 +256,7 @@ public class SubjectLeaderboardParticipationStepDefs {
             jdbc.update("DELETE FROM leaderboard WHERE user_id = ?", student.getId());
         }
         users.deleteAll(students.values());
-        if (subject != null) {
-            subjects.deleteById(subject.getId());
-        }
+        subjects.deleteAllById(fixtureSubjects.values().stream().map(Subject::getId).toList());
         if (!attemptIds.isEmpty()) {
             rankings.recalculateAll();
         }

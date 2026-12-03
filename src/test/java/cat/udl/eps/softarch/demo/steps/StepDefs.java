@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import cat.udl.eps.softarch.demo.DemoApplication;
-import cat.udl.eps.softarch.demo.config.HomeFeedPathFilter;
+import cat.udl.eps.softarch.demo.config.RestProjectionPathFilter;
 import tools.jackson.databind.ObjectMapper;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.And;
@@ -49,7 +49,7 @@ public class StepDefs {
     public void setup() {
         this.mockMvc = MockMvcBuilders
                 .webAppContextSetup(this.wac)
-                .addFilters(this.wac.getBean(HomeFeedPathFilter.class))
+                .addFilters(this.wac.getBean(RestProjectionPathFilter.class))
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
     }

@@ -12,6 +12,7 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,20 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
 
     @Query("SELECT a FROM TestAttempt a WHERE a.user = :user AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByUser(@Param("user") User user, Pageable pageable);
+
+    @RestResource(path = "myHistory", rel = "myHistory")
+    @PreAuthorize("isAuthenticated() and (#user == null or #user.username == authentication.name)")
+    @Query(value = """
+        SELECT a FROM TestAttempt a JOIN FETCH a.test t JOIN FETCH t.subject
+        WHERE a.user.username = ?#{authentication.name} AND a.status = 'SUBMITTED'
+        AND (:user IS NULL OR a.user = :user)
+        ORDER BY a.submittedAt DESC NULLS LAST, a.id DESC
+        """, countQuery = """
+        SELECT COUNT(a) FROM TestAttempt a
+        WHERE a.user.username = ?#{authentication.name} AND a.status = 'SUBMITTED'
+        AND (:user IS NULL OR a.user = :user)
+        """)
+    Page<TestAttempt> findMyHistory(@Param("user") User user, Pageable pageable);
 
     @Query("SELECT a FROM TestAttempt a WHERE a.test = :test AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByTest(@Param("test") Test test, Pageable pageable);

@@ -17,23 +17,28 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class HomeFeedPathFilter extends OncePerRequestFilter {
+public class RestProjectionPathFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         String target = switch (path) {
-            case "/featuredTests", "/tests/search/featured" -> "/tests/search/featured";
-            case "/leaderboardSummary", "/leaderboards/search/globalSummary" -> "/leaderboards/search/globalSummary";
-            case "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc" -> "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc";
-            case "/leaderboards/search/findBySubjectOrderByRankAsc" -> "/leaderboards/search/findBySubjectOrderByRankAsc";
+            case "/featuredTests" -> "/tests/search/featured";
+            case "/leaderboardSummary" -> "/leaderboards/search/globalSummary";
+            default -> path;
+        };
+        String projection = switch (target) {
+            case "/tests/search/featured" -> "featuredTest";
+            case "/leaderboards/search/globalSummary",
+                 "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc",
+                 "/leaderboards/search/findBySubjectOrderByRankAsc" -> "leaderboardSummary";
+            case "/testAttempts/search/myHistory" -> "testHistory";
             default -> null;
         };
-        if (target == null || !"GET".equals(request.getMethod())) {
+        if (projection == null || !"GET".equals(request.getMethod())) {
             chain.doFilter(request, response);
             return;
         }
-        String projection = target.equals("/tests/search/featured") ? "featuredTest" : "leaderboardSummary";
         HttpServletRequestWrapper wrapped = new HttpServletRequestWrapper(request) {
             @Override
             public String getParameter(String name) {

@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,7 +47,7 @@ public class TestHistoryStepDefs {
     private final SubjectRepository subjects;
     private final TestRepository tests;
     private final TestAttemptRepository attempts;
-    private final List<Long> subjectIds = new ArrayList<>();
+    private final Map<String, Subject> historySubjects = new HashMap<>();
     private final List<Long> testIds = new ArrayList<>();
     private final List<Long> attemptIds = new ArrayList<>();
     private User student;
@@ -77,6 +78,28 @@ public class TestHistoryStepDefs {
         practiceResult.setStartedAt(OFFICIAL_SUBMISSION.minus(1, ChronoUnit.DAYS));
         saveAttempt(practiceResult);
         createOfficialResult();
+    }
+
+    @Given("a student has submitted attempts across subjects, dates and test types")
+    public void seedFilterableHistory() {
+        seedMixedHistory();
+        User admin = users.findByUsername("admin").orElseThrow();
+        Instant middleSubmission = OFFICIAL_SUBMISSION.plus(1, ChronoUnit.DAYS);
+        saveAttempt(submittedAttempt(
+                publishedTest("Earlier official exam", "Architecture", Test.TestType.OFFICIAL, admin),
+                student, OFFICIAL_SUBMISSION.minus(1, ChronoUnit.HOURS), 2, 1, 1));
+        saveAttempt(submittedAttempt(
+                publishedTest("Architecture practice", "Architecture", Test.TestType.CUSTOM, student),
+                student, middleSubmission, 2, 1, 1));
+        saveAttempt(submittedAttempt(
+                publishedTest("Databases official exam", "Databases", Test.TestType.OFFICIAL, admin),
+                student, middleSubmission.plus(1, ChronoUnit.HOURS), 2, 1, 1));
+        saveAttempt(submittedAttempt(
+                publishedTest("Follow-up official exam", "Architecture", Test.TestType.OFFICIAL, admin),
+                student, PRACTICE_SUBMISSION.plus(1, ChronoUnit.HOURS), 2, 1, 1));
+        saveAttempt(submittedAttempt(
+                publishedTest("Later official exam", "Architecture", Test.TestType.OFFICIAL, admin),
+                student, PRACTICE_SUBMISSION.plus(1, ChronoUnit.DAYS), 2, 1, 1));
     }
 
     @Given("the student has two unfinished attempts")
@@ -122,6 +145,18 @@ public class TestHistoryStepDefs {
     public void openHistoryPage(int page, int size) throws Exception {
         loginAsStudent();
         request(get(HISTORY).param("page", Integer.toString(page)).param("size", Integer.toString(size)));
+    }
+
+    @When("the student filters their test history with")
+    public void filterHistory(DataTable filters) throws Exception {
+        loginAsStudent();
+        MockHttpServletRequestBuilder historyRequest = get(HISTORY);
+        for (Map.Entry<String, String> filter : filters.asMap().entrySet()) {
+            String name = filter.getKey();
+            String value = filter.getValue();
+            historyRequest.param(name, "subject".equals(name) ? historySubjects.get(value).getUri() : value);
+        }
+        request(historyRequest);
     }
 
     @When("the student requests their test history by user URI")
@@ -173,16 +208,34 @@ public class TestHistoryStepDefs {
         assertEquals(title, entries.getJSONObject(0).getString("testTitle"));
     }
 
+    @Then("the test history contains exactly these test titles in order")
+    public void verifyHistoryTitles(DataTable expectedTitles) throws Exception {
+        JSONObject body = responseBody();
+        JSONArray entries = historyEntries(body);
+        List<String> actual = new ArrayList<>();
+        for (int i = 0; i < entries.length(); i++) {
+            actual.add(entries.getJSONObject(i).getString("testTitle"));
+        }
+
+        List<String> expected = expectedTitles.asList();
+        assertEquals(expected, actual);
+        assertEquals(expected.size(), body.getJSONObject("page").getInt("totalElements"));
+    }
+
     @Then("my test history has no results")
     public void verifyEmptyHistory() throws Exception {
         steps.result.andExpect(jsonPath("$.page.totalElements").value(0));
+        JSONObject embedded = responseBody().optJSONObject("_embedded");
+        if (embedded != null && embedded.has("testAttempts")) {
+            assertEquals(0, embedded.getJSONArray("testAttempts").length());
+        }
     }
 
-    @After("@us-est-24")
+    @After("@us-est-24 or @us-est-25")
     public void deleteFixtures() {
         attempts.deleteAllById(attemptIds);
         tests.deleteAllById(testIds);
-        subjects.deleteAllById(subjectIds);
+        subjects.deleteAllById(historySubjects.values().stream().map(Subject::getId).toList());
         if (student != null) {
             users.deleteById(student.getId());
         }
@@ -212,14 +265,9 @@ public class TestHistoryStepDefs {
     }
 
     private Test publishedTest(String title, String subjectName, Test.TestType type, User author) {
-        Subject subject = new Subject();
-        subject.setName(subjectName);
-        subject = subjects.save(subject);
-        subjectIds.add(subject.getId());
-
         Test test = new Test();
         test.setTitle(title);
-        test.setSubject(subject);
+        test.setSubject(historySubjects.computeIfAbsent(subjectName, this::createSubject));
         test.setAuthor(author);
         test.setTestType(type);
         test.setStatus(Test.Status.PUBLISHED);
@@ -227,6 +275,12 @@ public class TestHistoryStepDefs {
         test = tests.save(test);
         testIds.add(test.getId());
         return test;
+    }
+
+    private Subject createSubject(String name) {
+        Subject subject = new Subject();
+        subject.setName(name);
+        return subjects.save(subject);
     }
 
     private TestAttempt submittedAttempt(Test test, User user, Instant submittedAt,

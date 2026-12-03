@@ -82,12 +82,17 @@ public class ValidateTestGradingStepDefs {
     public void realAttempt(String title, String username) throws Exception {
         AuthenticationStepDefs.currentUsername = username;
         AuthenticationStepDefs.currentPassword = "password";
+        submitRealAttempt(title);
+    }
+
+    String submitRealAttempt(String title) throws Exception {
         MockHttpServletResponse created = steps.mockMvc.perform(post("/testAttempts")
                 .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                 .content(new JSONObject().put("test", test(title).getUri()).toString())
                 .with(AuthenticationStepDefs.authenticate())).andReturn().getResponse();
         assertEquals(201, created.getStatus(), created.getContentAsString());
         String attempt = created.getHeader("Location");
+        assertNotNull(attempt);
         List<Question> list = questions(title);
         for (int i = 0; i < 2; i++) {
             JSONObject answer = new JSONObject().put("attempt", attempt)
@@ -101,6 +106,7 @@ public class ValidateTestGradingStepDefs {
         steps.result = steps.mockMvc.perform(patch(attempt).contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON).content("{\"status\":\"SUBMITTED\"}")
                 .with(AuthenticationStepDefs.authenticate()));
+        return attempt;
     }
 
     @Then("The real attempt has the preview score")

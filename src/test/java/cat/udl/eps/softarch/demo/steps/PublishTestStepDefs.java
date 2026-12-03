@@ -24,6 +24,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import org.json.JSONException;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 public class PublishTestStepDefs {
     private final StepDefs stepDefs;
@@ -283,6 +285,40 @@ public class PublishTestStepDefs {
         assertEquals(Test.TestType.CUSTOM, test.getTestType());
         assertEquals(username, test.getAuthor().getUsername());
         assertEquals(Boolean.FALSE, test.getIsPublic());
+    }
+
+    @When("I submit the official test {string} in subject {string} for year {string}")
+    public void iSubmitTheOfficialTest(String title, String subjectName, String year) throws Throwable {
+        JSONObject test = new JSONObject()
+                .put("title", title)
+                .put("subject", subjectRepository.findByName(subjectName).getFirst().getUri())
+                .put("testType", "OFFICIAL")
+                .put("description", "Questions of the final exam")
+                .put("difficulty", "HARD")
+                .put("tags", new JSONArray().put("exam"))
+                .put("source", "Final exam, June 2025");
+        if (!year.isEmpty()) {
+            test.put("year", Integer.parseInt(year));
+        }
+        stepDefs.result = stepDefs.mockMvc.perform(
+                post("/tests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(test.toString())
+                        .characterEncoding(StandardCharsets.UTF_8)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .with(AuthenticationStepDefs.authenticate()))
+                .andDo(print());
+    }
+
+    @And("The test {string} is an official test of {int} with the submitted metadata")
+    public void theTestIsAnOfficialTestWithMetadata(String title, int year) {
+        Test test = findTest(title);
+        assertEquals(Test.TestType.OFFICIAL, test.getTestType());
+        assertEquals(year, test.getYear());
+        assertEquals("Questions of the final exam", test.getDescription());
+        assertEquals(Test.Difficulty.HARD, test.getDifficulty());
+        assertEquals(Set.of("exam"), test.getTags());
+        assertEquals("Final exam, June 2025", test.getSource());
     }
 
     private Test findTest(String title) {

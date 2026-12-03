@@ -83,6 +83,11 @@ public class TestAttempt extends UriEntity<Long> {
     private Boolean countsForLeaderboard = false;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public boolean isPractice() {
+        return test != null && test.getTestType() == Test.TestType.CUSTOM;
+    }
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @ElementCollection
     @OrderColumn(name = "question_position")
     private List<Long> questionIds;

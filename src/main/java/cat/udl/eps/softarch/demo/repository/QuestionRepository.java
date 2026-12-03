@@ -25,15 +25,18 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
         "OR (q.test.status = 'PUBLISHED' AND q.test.isPublic = true) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
+    String LINK_VISIBILITY_CLAUSE = VISIBILITY_CLAUSE +
+        " OR (q.test.testType = 'CUSTOM' AND q.test.status = 'PUBLISHED' AND ?#{isAuthenticated()} = true)";
+
     @Override
     @Query("SELECT q FROM Question q WHERE " + VISIBILITY_CLAUSE)
     Page<Question> findAll(Pageable pageable);
 
     @Override
-    @Query("SELECT q FROM Question q WHERE q.id = :id AND (" + VISIBILITY_CLAUSE + ")")
+    @Query("SELECT q FROM Question q WHERE q.id = :id AND (" + LINK_VISIBILITY_CLAUSE + ")")
     Optional<Question> findById(@Param("id") Long id);
 
-    @Query("SELECT q FROM Question q WHERE q.test = :test AND (" + VISIBILITY_CLAUSE + ") ORDER BY q.orderIndex")
+    @Query("SELECT q FROM Question q WHERE q.test = :test AND (" + LINK_VISIBILITY_CLAUSE + ") ORDER BY q.orderIndex")
     Page<Question> findByTest(@Param("test") Test test, Pageable pageable);
 
     @RestResource(path = "incompleteForPreview", rel = "incompleteForPreview")

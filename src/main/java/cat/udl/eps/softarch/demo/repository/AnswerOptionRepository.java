@@ -56,12 +56,21 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     interface OptionSnapshot {
         Long getQuestionId();
 
+        Long getTestId();
+
         String getTestAuthorUsername();
+
+        String getOptionText();
+
+        Boolean getIsCorrect();
+
+        Integer getOrderIndex();
     }
 
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    @Query("SELECT q.id AS questionId, au.username AS testAuthorUsername " +
+    @Query("SELECT q.id AS questionId, t.id AS testId, au.username AS testAuthorUsername, " +
+           "o.optionText AS optionText, o.isCorrect AS isCorrect, o.orderIndex AS orderIndex " +
            "FROM AnswerOption o JOIN o.question q JOIN q.test t LEFT JOIN t.author au WHERE o.id = :id")
     Optional<OptionSnapshot> findSnapshotById(@Param("id") Long id);
 

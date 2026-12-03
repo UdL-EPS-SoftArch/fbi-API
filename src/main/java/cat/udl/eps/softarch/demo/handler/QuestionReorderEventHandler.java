@@ -48,6 +48,9 @@ public class QuestionReorderEventHandler {
                 || !byId.keySet().equals(new HashSet<>(ids))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question IDs must contain every question exactly once");
         }
+        if (!ids.equals(existing.stream().map(Question::getId).toList())) {
+            tests.clearValidation(test.getId());
+        }
         for (int index = 0; index < ids.size(); index++) {
             byId.get(ids.get(index)).setOrderIndex(index);
         }

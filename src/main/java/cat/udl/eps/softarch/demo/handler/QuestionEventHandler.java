@@ -9,6 +9,7 @@ import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.service.TestContentService;
+import java.util.Objects;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,6 +56,7 @@ public class QuestionEventHandler {
                 }
             }
             question.setOrderIndex(lastIndex + 1);
+            testRepository.clearValidation(question.getTest().getId());
         }
     }
 
@@ -76,12 +78,18 @@ public class QuestionEventHandler {
         }
         checkTargetTest(question, user);
         lockTest(question);
+        if (!Objects.equals(stored.getQuestionText(), question.getQuestionText())
+                || stored.getQuestionType() != question.getQuestionType()
+                || !Objects.equals(stored.getScore(), question.getScore())) {
+            testRepository.clearValidation(stored.getTestId());
+        }
     }
 
     @HandleBeforeDelete
     public void handleQuestionPreDelete(Question question) {
         checkTargetTest(question, CurrentUser.get());
         lockTest(question);
+        testRepository.clearValidation(question.getTest().getId());
         reports.setTestForQuestion(question.getId(), question.getTest());
         reports.detachQuestion(question.getId());
         jdbc.update("UPDATE attempt_question_snapshot SET selected_option_id = " +

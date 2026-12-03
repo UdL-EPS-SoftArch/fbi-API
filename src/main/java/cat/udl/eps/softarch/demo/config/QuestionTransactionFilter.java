@@ -44,13 +44,14 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 && (path.equals("/questions") || path.matches("/questions/[^/]+")
                     || path.equals("/answerOptions") || path.matches("/answerOptions/[^/]+"));
         boolean reorder = request.getMethod().equals("POST") && path.equals("/question-reorders");
+        boolean validation = request.getMethod().equals("POST") && path.equals("/test-validations");
         boolean attemptCreate = request.getMethod().equals("POST") && path.equals("/testAttempts");
         boolean attemptUpdate = Set.of("PUT", "PATCH").contains(request.getMethod())
                 && path.matches("/testAttempts/[^/]+");
         boolean answerWrite = WRITE_METHODS.contains(request.getMethod())
                 && (path.equals("/answerAttempts") || path.matches("/answerAttempts/[^/]+"));
         return testUpdateId(request, path) == null
-                && !questionWrite && !attemptUpdate && !reorder && !attemptCreate && !answerWrite;
+                && !questionWrite && !attemptUpdate && !reorder && !validation && !attemptCreate && !answerWrite;
     }
 
     @Override

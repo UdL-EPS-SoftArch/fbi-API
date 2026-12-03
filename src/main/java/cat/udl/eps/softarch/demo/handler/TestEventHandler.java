@@ -65,6 +65,20 @@ public class TestEventHandler {
         setPublishedAt(test);
     }
 
+    private boolean reviewedContentChanged(Test test) {
+        Test stored = testRepository.findStoredContent(test.getId()).orElseThrow();
+        return !Objects.equals(stored.getTitle(), test.getTitle())
+                || !Objects.equals(stored.getDescription(), test.getDescription())
+                || !Objects.equals(stored.getYear(), test.getYear())
+                || !Objects.equals(stored.getSource(), test.getSource())
+                || !Objects.equals(stored.getTags(), test.getTags())
+                || !Objects.equals(stored.getDifficulty(), test.getDifficulty())
+                || stored.getTestType() != test.getTestType()
+                || !Objects.equals(CurrentUser.usernameOf(stored.getAuthor()), CurrentUser.usernameOf(test.getAuthor()))
+                || !Objects.equals(stored.getSubject() == null ? null : stored.getSubject().getId(),
+                                   test.getSubject() == null ? null : test.getSubject().getId());
+    }
+
     @HandleBeforeSave
     public void handleTestPreSave(Test test) {
         User user = CurrentUser.get();
@@ -99,6 +113,10 @@ public class TestEventHandler {
                 validatePublishedTest(test);
                 testContentService.checkVisibility(test);
             }
+        }
+        if (test.getValidatedAt() != null && reviewedContentChanged(test)) {
+            test.setValidatedBy(null);
+            test.setValidatedAt(null);
         }
         setPublishedAt(test);
     }

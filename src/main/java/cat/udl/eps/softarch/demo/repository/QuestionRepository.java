@@ -52,11 +52,18 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
         Long getTestId();
 
         String getTestAuthorUsername();
+
+        String getQuestionText();
+
+        Question.QuestionType getQuestionType();
+
+        Integer getScore();
     }
 
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    @Query("SELECT t.id AS testId, au.username AS testAuthorUsername " +
+    @Query("SELECT t.id AS testId, au.username AS testAuthorUsername, q.questionText AS questionText, " +
+           "q.questionType AS questionType, q.score AS score " +
            "FROM Question q JOIN q.test t LEFT JOIN t.author au WHERE q.id = :id")
     Optional<QuestionSnapshot> findSnapshotById(@Param("id") Long id);
 

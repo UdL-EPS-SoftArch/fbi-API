@@ -9,9 +9,11 @@ import org.springframework.data.rest.core.annotation.HandleBeforeLinkDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeLinkSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
+import org.springframework.data.rest.core.RepositoryConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 
 import cat.udl.eps.softarch.demo.domain.Test;
@@ -26,12 +28,14 @@ public class TestEventHandler {
     final TestRepository testRepository;
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
+    final Validator validator;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
-                            TestContentService testContentService) {
+                            TestContentService testContentService, Validator validator) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
+        this.validator = validator;
     }
 
     @HandleBeforeCreate
@@ -46,6 +50,7 @@ public class TestEventHandler {
         // A new test has no questions yet, so it can only be published once they are added
         if (test.getStatus() == Test.Status.PUBLISHED) {
             testContentService.checkPublishable(test);
+            validatePublishedTest(test);
         }
         setPublishedAt(test);
     }
@@ -78,10 +83,14 @@ public class TestEventHandler {
         checkOfficialByAdmin(test, user);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
-        if (test.getStatus() == Test.Status.PUBLISHED && stored.getStatus() != Test.Status.PUBLISHED) {
-            testContentService.checkPublishable(test);
-        } else {
-            testContentService.checkVisibility(test);
+        if (test.getStatus() == Test.Status.PUBLISHED) {
+            if (stored.getStatus() != Test.Status.PUBLISHED) {
+                testContentService.checkPublishable(test);
+                validatePublishedTest(test);
+            } else {
+                validatePublishedTest(test);
+                testContentService.checkVisibility(test);
+            }
         }
         setPublishedAt(test);
     }
@@ -111,6 +120,13 @@ public class TestEventHandler {
     private void checkOfficialByAdmin(Test test, User user) {
         if (test.getTestType() == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
             throw new AccessDeniedException("Only administrators can manage official tests");
+        }
+    }
+
+    private void validatePublishedTest(Test test) {
+        var errors = validator.validateObject(test);
+        if (errors.hasErrors()) {
+            throw new RepositoryConstraintViolationException(errors);
         }
     }
 

@@ -49,7 +49,8 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 && path.matches("/testAttempts/[^/]+");
         boolean answerWrite = WRITE_METHODS.contains(request.getMethod())
                 && (path.equals("/answerAttempts") || path.matches("/answerAttempts/[^/]+"));
-        return !questionWrite && !attemptUpdate && !reorder && !attemptCreate && !answerWrite;
+        return testUpdateId(request, path) == null
+                && !questionWrite && !attemptUpdate && !reorder && !attemptCreate && !answerWrite;
     }
 
     @Override
@@ -58,6 +59,11 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
         TransactionStatus transaction = transactionManager.getTransaction(new DefaultTransactionDefinition());
         try {
             String path = request.getRequestURI().substring(request.getContextPath().length());
+            Long testId = testUpdateId(request, path);
+            if (testId != null) {
+                // Serialize publication with question and answer-option changes before loading the test.
+                tests.lockForContentChange(testId);
+            }
             if (Set.of("PUT", "PATCH").contains(request.getMethod()) && path.matches("/testAttempts/[0-9]+")) {
                 long id = Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
                 attempts.findSnapshotById(id).ifPresent(snapshot -> tests.lockForContentChange(snapshot.getTestId()));
@@ -101,6 +107,17 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 transactionManager.rollback(transaction);
             }
             throw failure;
+        }
+    }
+
+    private Long testUpdateId(HttpServletRequest request, String path) {
+        if (!Set.of("PUT", "PATCH").contains(request.getMethod()) || !path.matches("/tests/[0-9]+")) {
+            return null;
+        }
+        try {
+            return Long.parseLong(path.substring("/tests/".length()));
+        } catch (NumberFormatException ignored) {
+            return null; // Spring Data REST handles IDs outside the supported range.
         }
     }
 }

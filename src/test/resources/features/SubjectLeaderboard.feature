@@ -43,7 +43,7 @@ Feature: View a subject leaderboard through the API
     Then my subject leaderboard position is 2 with score 80
 
   Scenario: Fewer attempts break a score tie
-    Given student "test" needed two attempts to reach 80 points
+    Given student "test" reached 80 points across two official subject tests
     And I'm not logged in
     When I request subject leaderboard page 0 of size 10
     Then the subject leaderboard page contains

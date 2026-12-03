@@ -113,7 +113,7 @@ public class SubjectLeaderboardStepDefs {
         results.add(attempts.save(value));
     }
 
-    @Given("student {string} needed two attempts to reach 80 points")
+    @Given("student {string} reached 80 points across two official subject tests")
     public void twoAttempts(String username) {
         TestAttempt first = results.stream()
                 .filter(attempt -> attempt.getUser().getUsername().equals(username)
@@ -121,17 +121,8 @@ public class SubjectLeaderboardStepDefs {
                 .findFirst().orElseThrow();
         first.setScore(70);
         attempts.save(first);
-        TestAttempt second = new TestAttempt();
-        second.setTest(first.getTest());
-        second.setUser(first.getUser());
-        second.setStatus(TestAttempt.Status.SUBMITTED);
-        second.setScore(80);
-        second.setAttemptNumber(2);
-        second.setDurationSeconds(30);
-        second.setStartedAt(first.getSubmittedAt());
-        second.setSubmittedAt(first.getSubmittedAt().plusSeconds(30));
-        second.setCountsForLeaderboard(true);
-        results.add(attempts.save(second));
+        Test second = test(subject, "Second official test", Test.TestType.OFFICIAL, Test.Status.PUBLISHED);
+        result(second, first.getUser(), 10);
         rankings.recalculateAll();
     }
 

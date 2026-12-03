@@ -43,6 +43,7 @@ public class TestEventHandler {
         // Official tests are based on exams or official material of a given year (US-ADM-08)
         if (test.getTestType() == Test.TestType.OFFICIAL && test.getYear() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An official test needs a year");
+        }
         if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
             requireModerationReason(test, CurrentUser.isAdmin(user));
         } else {

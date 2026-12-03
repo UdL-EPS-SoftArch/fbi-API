@@ -9,7 +9,7 @@ Feature: View submitted test results
     When the confirmation attempt is submitted
     And I retrieve the results attempt
     Then The response code is 200
-    And the results summary has 2 of 9 points with one correct, one incorrect and one unanswered question
+    And the results summary has 2 of 9 points with one correct, one incorrect and 1 unanswered
 
     Examples:
       | role    |
@@ -22,7 +22,7 @@ Feature: View submitted test results
     When the test author changes the score of the first results question to 7
     And the owner opens the results attempt from their history
     Then The response code is 200
-    And the results summary has 2 of 9 points with one correct, one incorrect and one unanswered question
+    And the results summary has 2 of 9 points with one correct, one incorrect and 1 unanswered
 
   Scenario Outline: Access to a submitted attempt depends on the viewer's role
     Given a student answers two questions of the results attempt

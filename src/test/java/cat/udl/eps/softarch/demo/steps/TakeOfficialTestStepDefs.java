@@ -261,13 +261,13 @@ public class TakeOfficialTestStepDefs {
                 .with(AuthenticationStepDefs.authenticate()));
     }
 
-    @Then("the results summary has {int} of {int} points with one correct, one incorrect and one unanswered question")
-    public void resultsSummary(int score, int maxScore) throws Exception {
+    @Then("the results summary has {int} of {int} points with one correct, one incorrect and {int} unanswered")
+    public void resultsSummary(int score, int maxScore, int unanswered) throws Exception {
         steps.result.andExpect(jsonPath("$.status").value("SUBMITTED"))
                 .andExpect(jsonPath("$.score").value(score))
                 .andExpect(jsonPath("$.correctCount").value(1))
                 .andExpect(jsonPath("$.incorrectCount").value(1))
-                .andExpect(jsonPath("$.unansweredCount").value(1))
+                .andExpect(jsonPath("$.unansweredCount").value(unanswered))
                 .andExpect(jsonPath("$.maxScore").value(maxScore));
     }
 

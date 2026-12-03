@@ -122,17 +122,20 @@ public class SubjectLeaderboardParticipationStepDefs {
             testIds.add(test.getId());
 
             List<AnswerOption> correctOptions = new ArrayList<>();
-            for (String score : row.get("question scores").split(",")) {
+            String[] scores = row.get("question scores").split(",");
+            // Pad with unscored questions so the leaderboard fixtures can be republished.
+            for (int index = 0; index < Math.max(scores.length, 5); index++) {
                 Question question = new Question();
                 question.setTest(test);
-                question.setOrderIndex(correctOptions.size());
-                question.setQuestionText("Question " + (correctOptions.size() + 1));
-                question.setScore(Integer.parseInt(score.strip()));
+                question.setOrderIndex(index);
+                question.setQuestionText("Question " + (index + 1));
+                question.setScore(index < scores.length ? Integer.parseInt(scores[index].strip()) : 0);
                 question = questions.save(question);
                 questionIds.add(question.getId());
                 correctOptions.add(saveOption(question, 0, "Correct", true));
                 saveOption(question, 1, "Incorrect", false);
             }
+            tests.updateMaxScore(test.getId(), questions.sumScoresByTestId(test.getId()).intValue());
             publishedTests.put(name, new PublishedTest(test, correctOptions));
         }
     }

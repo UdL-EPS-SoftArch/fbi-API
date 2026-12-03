@@ -43,8 +43,9 @@ Feature: View submitted test results
     When I retrieve the results attempt
     Then The response code is 401
 
+  @US-EST-31
   Scenario: An in-progress attempt remains hidden from another student
     Given a student answers two questions of the results attempt
     And I login as "demo" with password "password"
     When I retrieve the results attempt
-    Then The response code is 404
+    Then The response code is 403

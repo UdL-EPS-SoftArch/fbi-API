@@ -19,6 +19,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -55,7 +56,7 @@ public class LeaderboardService {
         }
     }
 
-    /** Sum of the best results of one user in one scope (a subject, or everything). */
+    /** Aggregated score and tie-breakers for one user. */
     private static final class Totals {
         final User user;
         final Subject subject; // null for GLOBAL
@@ -68,10 +69,10 @@ public class LeaderboardService {
             this.subject = subject;
         }
 
-        void add(Best best) {
-            score += best.score;
-            attempts += best.attemptsToBest;
-            seconds += best.secondsToBest;
+        void add(int score, int attempts, long seconds) {
+            this.score += score;
+            this.attempts += attempts;
+            this.seconds += seconds;
         }
     }
 
@@ -79,16 +80,22 @@ public class LeaderboardService {
     public void recalculateAll() {
         // A submission made while its test was withdrawn becomes eligible on republication.
         testAttemptRepository.restoreEligibleAttempts();
-        // Ordered by user, test, submission time: the first attempt with a strictly higher score
-        // becomes the personal best; equal scores later on do not replace it.
+        // Eligible attempts are ordered by user, test, submission time and ID.
+        Map<String, Totals> subjectTotals = new LinkedHashMap<>();
         Map<String, Best> bests = new LinkedHashMap<>();
         for (TestAttempt attempt : testAttemptRepository.listEligibleForRanking()) {
+            int score = attempt.getScore() == null ? 0 : attempt.getScore();
+            int seconds = attempt.getDurationSeconds() == null ? 0 : attempt.getDurationSeconds();
             String key = attempt.getUser().getId() + ":" + attempt.getTest().getId();
             Best best = bests.computeIfAbsent(key,
                     k -> new Best(attempt.getUser(), attempt.getTest().getSubject()));
             best.attemptsSoFar++;
-            best.secondsSoFar += attempt.getDurationSeconds() == null ? 0 : attempt.getDurationSeconds();
-            int score = attempt.getScore() == null ? 0 : attempt.getScore();
+            best.secondsSoFar += seconds;
+            if (best.attemptsSoFar == 1) {
+                String subjectKey = best.user.getId() + ":" + best.subject.getId();
+                subjectTotals.computeIfAbsent(subjectKey, k -> new Totals(best.user, best.subject))
+                        .add(score, 1, seconds);
+            }
             if (score > best.score) {
                 best.score = score;
                 best.attemptsToBest = best.attemptsSoFar;
@@ -96,13 +103,10 @@ public class LeaderboardService {
             }
         }
 
-        Map<String, Totals> subjectTotals = new LinkedHashMap<>();
         Map<Long, Totals> globalTotals = new LinkedHashMap<>();
         for (Best best : bests.values()) {
-            subjectTotals.computeIfAbsent(best.user.getId() + ":" + best.subject.getId(),
-                    k -> new Totals(best.user, best.subject)).add(best);
             globalTotals.computeIfAbsent(best.user.getId(),
-                    k -> new Totals(best.user, null)).add(best);
+                    k -> new Totals(best.user, null)).add(best.score, best.attemptsToBest, best.secondsToBest);
         }
 
         Map<String, Leaderboard> existing = new HashMap<>();
@@ -160,11 +164,16 @@ public class LeaderboardService {
                 entry.setSubject(current.subject);
                 entry.setLeaderboardType(type);
             }
+            used.add(entry);
+            if (type == Leaderboard.LeaderboardType.SUBJECT
+                    && Objects.equals(entry.getScore(), current.score)
+                    && Objects.equals(entry.getRank(), rank)) {
+                continue;
+            }
             entry.setScore(current.score);
             entry.setRank(rank);
             entry.setCalculatedAt(now);
             leaderboardRepository.save(entry);
-            used.add(entry);
         }
     }
 

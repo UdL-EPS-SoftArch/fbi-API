@@ -58,6 +58,7 @@ Feature: Define possible answers
 
   Scenario: A test whose question has six options can be published
     Given The question of test "Practice SQL" has 6 options
+    And I add 4 valid questions worth 1 points each to test "Practice SQL"
     When I publish the test "Practice SQL" with public visibility "true"
     Then The response code is 200
     And The test "Practice SQL" has status "PUBLISHED"

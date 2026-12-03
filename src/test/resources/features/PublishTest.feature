@@ -18,7 +18,7 @@ Feature: Publish a test
     And I have a draft "CUSTOM" test "Practice SQL" in subject "Databases"
     When I publish the test "Practice SQL" with public visibility "true"
     Then The response code is 400
-    And The error message is "A test needs at least one question to be published"
+    And The error message is "A test needs at least 5 questions to be published"
     And The test "Practice SQL" has status "DRAFT"
 
   Scenario: A question needs at least two options to be published
@@ -71,7 +71,7 @@ Feature: Publish a test
     Given I login as "demo" with password "password"
     And I have a draft "CUSTOM" test "Practice SQL" in subject "Databases"
     When I open the publication check of test "Practice SQL"
-    Then The requirement "A test needs at least one question to be published" is failed and points to the field "questions"
+    Then The requirement "A test needs at least 5 questions to be published" is failed and points to the field "questions"
 
   Scenario: The publication check of someone else's draft is not found
     Given There is a registered user with username "other" and password "password" and email "other@sample.app"
@@ -91,7 +91,7 @@ Feature: Publish a test
   Scenario: A valid custom test can be published
     Given I login as "demo" with password "password"
     And I have a draft "CUSTOM" test "Practice SQL" in subject "Databases"
-    And I add a question to test "Practice SQL" worth 1 points with 2 options, 1 of them correct
+    And I add 5 valid questions worth 1 points each to test "Practice SQL"
     When I publish the test "Practice SQL" with public visibility "true"
     Then The response code is 200
     And The test "Practice SQL" has status "PUBLISHED"
@@ -99,7 +99,7 @@ Feature: Publish a test
   Scenario: A published official test must be public
     Given I login as "admin" with password "password"
     And I have a draft "OFFICIAL" test "Exam 2025" in subject "Databases"
-    And I add a question to test "Exam 2025" worth 1 points with 2 options, 1 of them correct
+    And I add 5 valid questions worth 1 points each to test "Exam 2025"
     When I publish the test "Exam 2025" with public visibility "false"
     Then The response code is 400
     And The error message is "A published official test must be public"

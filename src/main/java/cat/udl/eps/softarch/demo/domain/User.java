@@ -33,6 +33,11 @@ import java.util.Collection;
 @EqualsAndHashCode(callSuper = true)
 public class User extends UriEntity<Long> implements UserDetails {
 
+	public static final int MAX_BIO_LENGTH = 500;
+	public static final int MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+	// Padded Base64 length plus the longest allowed data URI prefix, "data:image/jpeg;base64,".
+	public static final int MAX_AVATAR_DATA_URI_LENGTH = ((MAX_AVATAR_BYTES + 2) / 3) * 4 + 23;
+
 	public enum Role {
 		STUDENT, ADMIN
 	}
@@ -108,7 +113,12 @@ public class User extends UriEntity<Long> implements UserDetails {
 	private Role role = Role.STUDENT;
 
 	@JsonSerialize(using = ProfileVisibilitySerializer.class)
+	@Column(length = MAX_AVATAR_DATA_URI_LENGTH)
 	private String profilePicture;
+
+	@JsonSerialize(using = ProfileVisibilitySerializer.class)
+	@Column(length = MAX_BIO_LENGTH)
+	private String bio;
 
 	private Boolean profilePublic = true;
 

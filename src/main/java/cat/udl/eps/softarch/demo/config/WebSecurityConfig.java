@@ -67,6 +67,7 @@ public class WebSecurityConfig {
         };
         var paths = PathPatternRequestMatcher.withDefaults();
         http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests), AuthorizationFilter.class)
+            .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()
                 .requestMatchers("/password-changes/**").denyAll()

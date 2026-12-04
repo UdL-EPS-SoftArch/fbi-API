@@ -56,6 +56,12 @@ public class TakeOfficialTestStepDefs {
         fixture(3);
     }
 
+    @Given("a published official attempt test with five questions")
+    public void publishableFixture() {
+        fixture(5);
+        tests.updateMaxScore(test.getId(), questions.sumScoresByTestId(test.getId()).intValue());
+    }
+
     private void fixture(int questionCount) {
         student = "attempt-" + UUID.randomUUID();
         User user = new User();
@@ -168,15 +174,15 @@ public class TakeOfficialTestStepDefs {
         assertEquals(200, response.getStatus(), response.getContentAsString());
     }
 
-    @Then("the official result has score 2 with one correct and one incorrect answer")
-    public void result() throws Exception {
+    @Then("the official result has score 2 with one correct answer, one incorrect answer and {int} unanswered")
+    public void result(int unanswered) throws Exception {
         login(student);
         JSONObject json = new JSONObject(request(get(attempt), new JSONObject()).getContentAsString());
         assertEquals("SUBMITTED", json.getString("status"));
         assertEquals(2, json.getInt("score"));
         assertEquals(1, json.getInt("correctCount"));
         assertEquals(1, json.getInt("incorrectCount"));
-        assertEquals(0, json.getInt("unansweredCount"));
+        assertEquals(unanswered, json.getInt("unansweredCount"));
     }
 
     private void status(String status) throws Exception {
@@ -255,13 +261,13 @@ public class TakeOfficialTestStepDefs {
                 .with(AuthenticationStepDefs.authenticate()));
     }
 
-    @Then("the results summary has {int} of {int} points with one correct, one incorrect and one unanswered question")
-    public void resultsSummary(int score, int maxScore) throws Exception {
+    @Then("the results summary has {int} of {int} points with one correct, one incorrect and {int} unanswered")
+    public void resultsSummary(int score, int maxScore, int unanswered) throws Exception {
         steps.result.andExpect(jsonPath("$.status").value("SUBMITTED"))
                 .andExpect(jsonPath("$.score").value(score))
                 .andExpect(jsonPath("$.correctCount").value(1))
                 .andExpect(jsonPath("$.incorrectCount").value(1))
-                .andExpect(jsonPath("$.unansweredCount").value(1))
+                .andExpect(jsonPath("$.unansweredCount").value(unanswered))
                 .andExpect(jsonPath("$.maxScore").value(maxScore));
     }
 

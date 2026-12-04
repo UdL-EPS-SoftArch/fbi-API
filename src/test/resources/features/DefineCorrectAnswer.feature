@@ -61,6 +61,7 @@ Feature: Define the correct answer
     Given I login as "demo" with password "password"
     And I have a draft "CUSTOM" test "Practice SQL" in subject "Databases"
     And I add a question to test "Practice SQL" worth 1 points with 2 options, 1 of them correct
+    And I add 4 valid questions worth 0 points each to test "Practice SQL"
     And I publish the test "Practice SQL" with public visibility "true"
     And I login as "student" with password "password"
     When I retrieve option 1 of question 1 of test "Practice SQL" <view>
@@ -75,6 +76,7 @@ Feature: Define the correct answer
     Given I login as "demo" with password "password"
     And I have a draft "CUSTOM" test "Practice SQL" in subject "Databases"
     And I add a question to test "Practice SQL" worth 1 points with 2 options, 1 of them correct
+    And I add 4 valid questions worth 0 points each to test "Practice SQL"
     And I publish the test "Practice SQL" with public visibility "true"
     And I'm not logged in
     When I retrieve option 1 of question 1 of test "Practice SQL" <view>
@@ -88,6 +90,7 @@ Feature: Define the correct answer
     Given I login as "demo" with password "password"
     And I have a draft "CUSTOM" test "Practice SQL" in subject "Databases"
     And I add a question to test "Practice SQL" worth 1 points with 2 options, 1 of them correct
+    And I add 4 valid questions worth 0 points each to test "Practice SQL"
     And I publish the test "Practice SQL" with public visibility "true"
     And <login>
     When I mark option 2 of question 1 of test "Practice SQL" as correct

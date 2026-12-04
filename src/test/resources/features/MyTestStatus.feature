@@ -58,7 +58,7 @@ Feature: View the status of my custom tests
   Scenario: A valid draft appears as published after publishing
     Given I sign in as a custom test author with role "STUDENT"
     And I have a draft "CUSTOM" test "My tests publication" in subject "My tests SQL"
-    And I add a question to test "My tests publication" worth 1 points with 2 options, 1 of them correct
+    And I add 5 valid questions worth 1 points each to test "My tests publication"
     When I publish the test "My tests publication" with public visibility "true"
     Then The response code is 200
     And The test "My tests publication" has status "PUBLISHED"

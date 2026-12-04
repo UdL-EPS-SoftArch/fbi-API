@@ -5,7 +5,9 @@ import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,10 +23,13 @@ public class TestContentService {
 
     private final TestRepository testRepository;
     private final QuestionRepository questionRepository;
+    private final int minQuestions;
 
-    public TestContentService(TestRepository testRepository, QuestionRepository questionRepository) {
+    public TestContentService(TestRepository testRepository, QuestionRepository questionRepository,
+                              @Value("${app.tests.publication.min-questions:5}") int minQuestions) {
         this.testRepository = testRepository;
         this.questionRepository = questionRepository;
+        this.minQuestions = minQuestions;
     }
 
     /** TEST.max_score is the sum of the scores of its questions; called whenever they change. */
@@ -51,12 +56,7 @@ public class TestContentService {
         }
     }
 
-    /**
-     * Publication checklist (US-EST-23 rules, shown by US-EST-39): at least one question, every
-     * question with between two and six options and exactly one correct option, and an official test
-     * must be public. Subject, title and non-negative scores are already enforced by bean validation.
-     * Questions are numbered by their position in the test, starting at 1.
-     */
+    /** Publication checklist shared by the editor and publication. */
     public PublicationCheck evaluate(Test test) {
         List<Question> questions = test.getId() == null
                 ? List.of()
@@ -68,10 +68,25 @@ public class TestContentService {
         }
 
         List<PublicationCheck.Requirement> requirements = new ArrayList<>();
-        requirements.add(new PublicationCheck.Requirement(PublicationCheck.HAS_QUESTIONS, !questions.isEmpty(),
-                questions.isEmpty() ? "A test needs at least one question to be published"
-                                    : "The test has at least one question",
-                new PublicationCheck.Target("TEST", "questions", null, testUri(test))));
+        boolean hasTitle = StringUtils.hasText(test.getTitle());
+        requirements.add(new PublicationCheck.Requirement(PublicationCheck.TITLE_REQUIRED, hasTitle,
+                hasTitle ? "The test has a title" : "The test needs a title",
+                testField(test, "title")));
+        boolean hasSubject = test.getSubject() != null;
+        requirements.add(new PublicationCheck.Requirement(PublicationCheck.SUBJECT_REQUIRED, hasSubject,
+                hasSubject ? "The test has a subject" : "The test needs a subject",
+                testField(test, "subject")));
+        boolean enoughQuestions = questions.size() >= minQuestions;
+        String questionMinimum = minQuestions == 1 ? "one question" : minQuestions + " questions";
+        requirements.add(new PublicationCheck.Requirement(PublicationCheck.HAS_QUESTIONS, enoughQuestions,
+                enoughQuestions ? "The test has at least " + questionMinimum
+                                : "A test needs at least " + questionMinimum + " to be published",
+                testField(test, "questions")));
+        boolean positiveMaxScore = test.getMaxScore() != null && test.getMaxScore() > 0;
+        requirements.add(new PublicationCheck.Requirement(PublicationCheck.POSITIVE_MAX_SCORE, positiveMaxScore,
+                positiveMaxScore ? "The test has a positive maximum score"
+                                 : "The test needs a maximum score greater than zero",
+                testField(test, "maxScore")));
 
         for (int i = 0; i < questions.size(); i++) {
             Question question = questions.get(i);
@@ -81,6 +96,10 @@ public class TestContentService {
             int number = i + 1;
             PublicationCheck.Target target = new PublicationCheck.Target("QUESTION", null, number, question.getUri());
 
+            boolean hasStatement = StringUtils.hasText(question.getQuestionText());
+            requirements.add(new PublicationCheck.Requirement(PublicationCheck.QUESTION_TEXT_REQUIRED, hasStatement,
+                    "Question " + number + (hasStatement ? " has a statement" : " needs a statement"),
+                    target));
             requirements.add(new PublicationCheck.Requirement(PublicationCheck.MIN_OPTIONS, options >= 2,
                     "Question " + number + (options >= 2 ? " has at least two answer options"
                                                          : " needs at least two answer options"),
@@ -95,6 +114,11 @@ public class TestContentService {
                     : " has exactly one correct answer";
             requirements.add(new PublicationCheck.Requirement(PublicationCheck.ONE_CORRECT_OPTION, correct == 1,
                     "Question " + number + correctMessage, target));
+            boolean nonNegativeScore = question.getScore() != null && question.getScore() >= 0;
+            requirements.add(new PublicationCheck.Requirement(PublicationCheck.NON_NEGATIVE_SCORE, nonNegativeScore,
+                    "Question " + number + (nonNegativeScore ? " has a non-negative score"
+                                                            : " needs a score of zero or more"),
+                    target));
         }
 
         if (test.getTestType() == Test.TestType.OFFICIAL) {
@@ -107,10 +131,10 @@ public class TestContentService {
         boolean passed = test.getTestType() != Test.TestType.OFFICIAL || Boolean.TRUE.equals(test.getIsPublic());
         return new PublicationCheck.Requirement(PublicationCheck.OFFICIAL_PUBLIC, passed,
                 passed ? "The official test is public" : "A published official test must be public",
-                new PublicationCheck.Target("TEST", "isPublic", null, testUri(test)));
+                testField(test, "isPublic"));
     }
 
-    private String testUri(Test test) {
-        return test.getId() == null ? null : test.getUri();
+    private PublicationCheck.Target testField(Test test, String field) {
+        return new PublicationCheck.Target("TEST", field, null, test.getId() == null ? null : test.getUri());
     }
 }

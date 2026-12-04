@@ -9,7 +9,7 @@ Feature: View submitted test results
     When the confirmation attempt is submitted
     And I retrieve the results attempt
     Then The response code is 200
-    And the results summary has 2 of 9 points with one correct, one incorrect and one unanswered question
+    And the results summary has 2 of 9 points with one correct, one incorrect and 1 unanswered
 
     Examples:
       | role    |
@@ -22,7 +22,7 @@ Feature: View submitted test results
     When the test author changes the score of the first results question to 7
     And the owner opens the results attempt from their history
     Then The response code is 200
-    And the results summary has 2 of 9 points with one correct, one incorrect and one unanswered question
+    And the results summary has 2 of 9 points with one correct, one incorrect and 1 unanswered
 
   Scenario Outline: Access to a submitted attempt depends on the viewer's role
     Given a student answers two questions of the results attempt
@@ -43,8 +43,9 @@ Feature: View submitted test results
     When I retrieve the results attempt
     Then The response code is 401
 
+  @US-EST-31
   Scenario: An in-progress attempt remains hidden from another student
     Given a student answers two questions of the results attempt
     And I login as "demo" with password "password"
     When I retrieve the results attempt
-    Then The response code is 404
+    Then The response code is 403

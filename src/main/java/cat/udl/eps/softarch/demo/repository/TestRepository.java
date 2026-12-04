@@ -17,6 +17,7 @@ import org.springframework.data.rest.core.annotation.RestResource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -110,6 +111,21 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @Query("SELECT t FROM Test t WHERE t.id = :id")
     Optional<Test> lockForContentChange(@Param("id") Long id);
 
+    @RestResource(exported = false)
+    @Modifying
+    @Transactional
+    @Query("UPDATE Test t SET t.validatedBy = :reviewer, t.validatedAt = :timestamp " +
+           "WHERE t.id = :id AND t.testType = 'OFFICIAL' AND t.status = 'DRAFT'")
+    int recordValidation(@Param("id") Long id, @Param("reviewer") String reviewer,
+                         @Param("timestamp") Instant timestamp);
+
+    @RestResource(exported = false)
+    @Modifying
+    @Transactional
+    @Query("UPDATE Test t SET t.validatedBy = NULL, t.validatedAt = NULL " +
+           "WHERE t.id = :id AND t.validatedAt IS NOT NULL")
+    void clearValidation(@Param("id") Long id);
+
     /** Derived value: only written by the server when the questions of the test change. */
     @RestResource(exported = false)
     @Modifying
@@ -151,7 +167,12 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType, " +
-           "t.moderationReason AS moderationReason " +
+           "t.isPublic AS isPublic, t.moderationReason AS moderationReason " +
            "FROM Test t LEFT JOIN t.author u WHERE t.id = :id")
     Optional<TestSnapshot> findSnapshotById(@Param("id") Long id);
+
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT t FROM Test t WHERE t.id = :id")
+    Optional<Test> findStoredContent(@Param("id") Long id);
 }

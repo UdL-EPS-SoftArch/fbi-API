@@ -33,7 +33,7 @@ public class SubjectLeaderboardStepDefs {
     private Subject subject, empty, other;
     private User tie, student;
     private Test official;
-    private Question question;
+    private final List<Question> eligibleQuestions = new ArrayList<>();
     private final List<AnswerOption> options = new ArrayList<>();
     private final QuestionRepository questions;
     private final AnswerOptionRepository answerOptions;
@@ -145,8 +145,8 @@ public class SubjectLeaderboardStepDefs {
             else if (entry.getUser().getId().equals(tie.getId()) || entry.getUser().getId().equals(student.getId())) entries.delete(entry);
         }
         answerOptions.deleteAll(options);
-        if (question != null) {
-            questions.delete(question);
+        if (!eligibleQuestions.isEmpty()) {
+            questions.deleteAll(eligibleQuestions);
             // The status was changed through the API: delete the current version, not the stale one
             fixtures.replaceAll(test -> test.getId().equals(official.getId())
                     ? tests.findByTitle(test.getTitle()).stream()
@@ -185,24 +185,27 @@ public class SubjectLeaderboardStepDefs {
         getUri(uri);
     }
 
-    // US-COM-11: through the API, so the test handler recalculates the rankings. The fixture gets a
-    // valid question first, because republishing runs the publication checks.
+    // US-COM-11: change status through the API so the test handler recalculates the rankings.
     @When("the administrator sets the official subject test to {string}")
     public void setOfficialStatus(String status) throws Exception {
-        if (question == null) {
-            question = new Question();
-            question.setTest(official);
-            question.setQuestionText("Eligible question");
-            question.setOrderIndex(0);
-            question = questions.save(question);
-            for (int i = 0; i < 2; i++) {
-                AnswerOption option = new AnswerOption();
-                option.setQuestion(question);
-                option.setOptionText("Option " + i);
-                option.setIsCorrect(i == 0);
-                option.setOrderIndex(i);
-                options.add(answerOptions.save(option));
+        if (eligibleQuestions.isEmpty()) {
+            for (int number = 0; number < 5; number++) {
+                Question question = new Question();
+                question.setTest(official);
+                question.setQuestionText("Eligible question " + (number + 1));
+                question.setOrderIndex(number);
+                question = questions.save(question);
+                eligibleQuestions.add(question);
+                for (int i = 0; i < 2; i++) {
+                    AnswerOption option = new AnswerOption();
+                    option.setQuestion(question);
+                    option.setOptionText("Option " + i);
+                    option.setIsCorrect(i == 0);
+                    option.setOrderIndex(i);
+                    options.add(answerOptions.save(option));
+                }
             }
+            tests.updateMaxScore(official.getId(), 5);
         }
         steps.result = steps.mockMvc.perform(patch(official.getUri())
                 .contentType(MediaType.APPLICATION_JSON)

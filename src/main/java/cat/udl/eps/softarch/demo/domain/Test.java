@@ -112,6 +112,12 @@ public class Test extends UriEntity<Long> {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant publishedAt;
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String validatedBy;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Instant validatedAt;
+
     @CreatedDate
     @DateTimeFormat
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)

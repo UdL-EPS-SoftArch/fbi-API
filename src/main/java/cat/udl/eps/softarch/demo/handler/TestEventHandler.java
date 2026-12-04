@@ -10,9 +10,11 @@ import org.springframework.data.rest.core.annotation.HandleBeforeLinkDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeLinkSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
+import org.springframework.data.rest.core.RepositoryConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 
 import cat.udl.eps.softarch.demo.domain.Test;
@@ -27,12 +29,14 @@ public class TestEventHandler {
     final TestRepository testRepository;
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
+    final Validator validator;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
-                            TestContentService testContentService) {
+                            TestContentService testContentService, Validator validator) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
+        this.validator = validator;
     }
 
     @HandleBeforeCreate
@@ -43,6 +47,7 @@ public class TestEventHandler {
         // Official tests are based on exams or official material of a given year (US-ADM-08)
         if (test.getTestType() == Test.TestType.OFFICIAL && test.getYear() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An official test needs a year");
+        }
         if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
             requireModerationReason(test, CurrentUser.isAdmin(user));
         } else {
@@ -55,8 +60,23 @@ public class TestEventHandler {
         // A new test has no questions yet, so it can only be published once they are added
         if (test.getStatus() == Test.Status.PUBLISHED) {
             testContentService.checkPublishable(test);
+            validatePublishedTest(test);
         }
         setPublishedAt(test);
+    }
+
+    private boolean reviewedContentChanged(Test test) {
+        Test stored = testRepository.findStoredContent(test.getId()).orElseThrow();
+        return !Objects.equals(stored.getTitle(), test.getTitle())
+                || !Objects.equals(stored.getDescription(), test.getDescription())
+                || !Objects.equals(stored.getYear(), test.getYear())
+                || !Objects.equals(stored.getSource(), test.getSource())
+                || !Objects.equals(stored.getTags(), test.getTags())
+                || !Objects.equals(stored.getDifficulty(), test.getDifficulty())
+                || stored.getTestType() != test.getTestType()
+                || !Objects.equals(CurrentUser.usernameOf(stored.getAuthor()), CurrentUser.usernameOf(test.getAuthor()))
+                || !Objects.equals(stored.getSubject() == null ? null : stored.getSubject().getId(),
+                                   test.getSubject() == null ? null : test.getSubject().getId());
     }
 
     @HandleBeforeSave
@@ -85,10 +105,18 @@ public class TestEventHandler {
         checkCustomTestStatus(test, stored, author, admin);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
-        if (test.getStatus() == Test.Status.PUBLISHED && stored.getStatus() != Test.Status.PUBLISHED) {
-            testContentService.checkPublishable(test);
-        } else {
-            testContentService.checkVisibility(test);
+        if (test.getStatus() == Test.Status.PUBLISHED) {
+            if (stored.getStatus() != Test.Status.PUBLISHED) {
+                testContentService.checkPublishable(test);
+                validatePublishedTest(test);
+            } else {
+                validatePublishedTest(test);
+                testContentService.checkVisibility(test);
+            }
+        }
+        if (test.getValidatedAt() != null && reviewedContentChanged(test)) {
+            test.setValidatedBy(null);
+            test.setValidatedAt(null);
         }
         setPublishedAt(test);
     }
@@ -161,6 +189,13 @@ public class TestEventHandler {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A moderation reason is required");
         }
         test.setModerationReason(reason.strip());
+    }
+
+    private void validatePublishedTest(Test test) {
+        var errors = validator.validateObject(test);
+        if (errors.hasErrors()) {
+            throw new RepositoryConstraintViolationException(errors);
+        }
     }
 
     private void setPublishedAt(Test test) {

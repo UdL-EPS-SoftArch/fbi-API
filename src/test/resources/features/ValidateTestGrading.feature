@@ -10,6 +10,7 @@ Feature: Validate test grading
     And I add a question to test "Grading test" worth 2 points with 2 options, 1 of them correct
     And I add a question to test "Grading test" worth 3 points with 2 options, 1 of them correct
     And I add a question to test "Grading test" worth 5 points with 2 options, 1 of them correct
+    And I add 2 valid questions worth 0 points each to test "Grading test"
     When I submit a grading preview of "Grading test"
     Then The response code is 201
     And The preview score is 2 and no attempt or answer was saved
@@ -41,6 +42,7 @@ Feature: Validate test grading
     And I have a draft "CUSTOM" test "Public grading" in subject "Grading"
     And I add a question to test "Public grading" worth 2 points with 2 options, 1 of them correct
     And I add a question to test "Public grading" worth 3 points with 2 options, 1 of them correct
+    And I add 3 valid questions worth 0 points each to test "Public grading"
     And I publish the test "Public grading" with public visibility "true"
     And I login as "<user>" with password "password"
     When I submit a grading preview of "Public grading"

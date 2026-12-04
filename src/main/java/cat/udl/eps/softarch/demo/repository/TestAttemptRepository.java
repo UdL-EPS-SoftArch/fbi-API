@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.repository;
 
+import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
@@ -12,9 +13,11 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +27,30 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     String OWNERSHIP_CLAUSE =
         "a.user.username = ?#{authentication.name} " +
         "OR ?#{hasRole('ADMIN')} = true";
+
+    String HISTORY_FILTERS = """
+        WHERE a.user.username = ?#{authentication.name} AND a.status = 'SUBMITTED'
+        AND (:user IS NULL OR a.user = :user)
+        AND (:subject IS NULL OR s = :subject)
+        AND (:#{#from == null} = true OR a.submittedAt >= :from)
+        AND (:#{#to == null} = true OR a.submittedAt <= :to)
+        AND (:#{#type == null} = true OR t.testType = :#{#type?.getTestType()})
+        """;
+
+    enum HistoryType {
+        OFFICIAL(Test.TestType.OFFICIAL),
+        PRACTICE(Test.TestType.CUSTOM);
+
+        private final Test.TestType testType;
+
+        HistoryType(Test.TestType testType) {
+            this.testType = testType;
+        }
+
+        public Test.TestType getTestType() {
+            return testType;
+        }
+    }
 
     @Override
     @Query("SELECT a FROM TestAttempt a WHERE " + OWNERSHIP_CLAUSE)
@@ -35,6 +62,22 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
 
     @Query("SELECT a FROM TestAttempt a WHERE a.user = :user AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByUser(@Param("user") User user, Pageable pageable);
+
+    @RestResource(path = "myHistory", rel = "myHistory")
+    @PreAuthorize("isAuthenticated() and (#user == null or #user.username == authentication.name)")
+    @Query(value = """
+        SELECT a FROM TestAttempt a JOIN FETCH a.test t JOIN FETCH t.subject s
+        """ + HISTORY_FILTERS + """
+        ORDER BY a.submittedAt DESC NULLS LAST, a.id DESC
+        """, countQuery = """
+        SELECT COUNT(a) FROM TestAttempt a JOIN a.test t JOIN t.subject s
+        """ + HISTORY_FILTERS)
+    Page<TestAttempt> findMyHistory(@Param("user") User user,
+                                    @Param("subject") Subject subject,
+                                    @Param("from") Instant from,
+                                    @Param("to") Instant to,
+                                    @Param("type") HistoryType type,
+                                    Pageable pageable);
 
     @Query("SELECT a FROM TestAttempt a WHERE a.test = :test AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByTest(@Param("test") Test test, Pageable pageable);

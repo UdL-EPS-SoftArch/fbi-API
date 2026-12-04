@@ -53,11 +53,11 @@ public class PracticeWithCustomTestsStepDefs {
         request(get(attemptLocations.getLast()));
     }
 
-    @Then("I can read the questions and options for {string}")
-    public void readQuestionsAndOptions(String title) throws Exception {
+    @Then("I can read the {int} questions and their options for {string}")
+    public void readQuestionsAndOptions(int questionCount, String title) throws Exception {
         String testUri = tests.findByTitle(title).getFirst().getUri();
         request(get("/questions/search/findByTest").param("test", testUri));
-        steps.result.andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(3));
+        steps.result.andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(questionCount));
         JSONArray questions = responseBody().getJSONObject("_embedded").getJSONArray("questions");
         for (int i = 0; i < questions.length(); i++) {
             String questionUri = questions.getJSONObject(i).getString("uri");

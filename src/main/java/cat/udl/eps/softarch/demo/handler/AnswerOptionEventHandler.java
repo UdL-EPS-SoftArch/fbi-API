@@ -5,6 +5,7 @@ import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
@@ -45,6 +46,7 @@ public class AnswerOptionEventHandler {
         if (option.getOrderIndex() == null) {
             option.setOrderIndex(answerOptionRepository.maxOrderIndex(questionId) + 1);
         }
+        tests.clearValidation(option.getQuestion().getTest().getId());
     }
 
     @HandleBeforeSave
@@ -60,9 +62,26 @@ public class AnswerOptionEventHandler {
             throw new AccessDeniedException("Only the test author can manage its answer options");
         }
         checkTargetQuestion(option.getQuestion(), user);
-        lockTest(option.getQuestion());
-        if (option.getQuestion() != null) {
-            checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
+        if (option.getQuestion() == null) {
+            return; // Rejected by @NotNull validation
+        }
+
+        Long sourceTest = stored.getTestId();
+        Long targetTest = option.getQuestion().getTest().getId();
+        // Moving an option changes both tests. Lock them in ID order for concurrent moves.
+        tests.lockForContentChange(Math.min(sourceTest, targetTest)).orElseThrow();
+        if (!sourceTest.equals(targetTest)) {
+            tests.lockForContentChange(Math.max(sourceTest, targetTest)).orElseThrow();
+        }
+        checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
+        if (!Objects.equals(stored.getQuestionId(), option.getQuestion().getId())
+                || !Objects.equals(stored.getOptionText(), option.getOptionText())
+                || !Objects.equals(stored.getIsCorrect(), option.getIsCorrect())
+                || !Objects.equals(stored.getOrderIndex(), option.getOrderIndex())) {
+            tests.clearValidation(sourceTest);
+            if (!sourceTest.equals(targetTest)) {
+                tests.clearValidation(targetTest);
+            }
         }
     }
 
@@ -89,6 +108,7 @@ public class AnswerOptionEventHandler {
     public void handleAnswerOptionPreDelete(AnswerOption option) {
         checkTargetQuestion(option.getQuestion(), CurrentUser.get());
         lockTest(option.getQuestion());
+        tests.clearValidation(option.getQuestion().getTest().getId());
         jdbc.update("UPDATE attempt_question_snapshot SET selected_option_id = ? WHERE question_id = ? " +
                 "AND attempt_id IN (SELECT attempt_id FROM answer_attempt WHERE selected_option_id = ?)",
                 option.getId(), option.getQuestion().getId(), option.getId());

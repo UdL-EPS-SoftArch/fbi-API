@@ -11,17 +11,18 @@ Feature: Practice with custom tests
     And I add a question to test "<test>" worth 2 points with 2 options, 1 of them correct
     And I add a question to test "<test>" worth 3 points with 2 options, 1 of them correct
     And I add a question to test "<test>" worth 5 points with 2 options, 1 of them correct
+    And I add 2 valid questions worth 0 points each to test "<test>"
     When I publish the test "<test>" with public visibility "<public>"
     Then The response code is 200
     Given I login as "<participant>" with password "password"
     When I open the detail page of the test "<test>"
     Then The response code is 200
-    And I can read the questions and options for "<test>"
+    And I can read the 5 questions and their options for "<test>"
     When I complete a practice attempt on "<test>"
     Then The response code is 200
     When I retrieve the completed practice attempt
     Then The response code is 200
-    And the results summary has 2 of 10 points with one correct, one incorrect and one unanswered question
+    And the results summary has 2 of 10 points with one correct, one incorrect and 3 unanswered
 
     Examples:
       | test                   | public | participant    |
@@ -35,6 +36,7 @@ Feature: Practice with custom tests
     And I have a draft "CUSTOM" test "Repeatable practice" in subject "Custom test practice"
     And I add a question to test "Repeatable practice" worth 2 points with 2 options, 1 of them correct
     And I add a question to test "Repeatable practice" worth 3 points with 2 options, 1 of them correct
+    And I add 3 valid questions worth 0 points each to test "Repeatable practice"
     When I publish the test "Repeatable practice" with public visibility "true"
     Then The response code is 200
     When I complete a practice attempt on "Repeatable practice"
@@ -53,6 +55,7 @@ Feature: Practice with custom tests
     And I have a draft "CUSTOM" test "Previously taken practice" in subject "Custom test practice"
     And I add a question to test "Previously taken practice" worth 2 points with 2 options, 1 of them correct
     And I add a question to test "Previously taken practice" worth 3 points with 2 options, 1 of them correct
+    And I add 3 valid questions worth 0 points each to test "Previously taken practice"
     When I publish the test "Previously taken practice" with public visibility "true"
     Then The response code is 200
     Given I have an older submitted result on "Previously taken practice"

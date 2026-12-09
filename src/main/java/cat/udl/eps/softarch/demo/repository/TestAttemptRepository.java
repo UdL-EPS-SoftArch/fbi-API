@@ -233,6 +233,10 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     long countByUserAndTest(User user, Test test);
 
+    /** Attempts of any user, type and status: a test with at least one cannot be deleted (US-EST-09). */
+    @RestResource(exported = false)
+    long countByTest(Test test);
+
     /** Values as stored in the database (never the entity merged with the request body). */
     interface AttemptSnapshot {
         String getOwnerUsername();

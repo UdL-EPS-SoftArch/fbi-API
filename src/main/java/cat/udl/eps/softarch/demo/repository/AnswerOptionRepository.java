@@ -2,6 +2,7 @@ package cat.udl.eps.softarch.demo.repository;
 
 import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Question;
+import cat.udl.eps.softarch.demo.domain.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -53,6 +54,11 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     void unmarkOtherCorrectOptions(@Param("questionId") Long questionId, @Param("keepId") Long keepId);
 
     /** Values as stored in the database (never the entity merged with the request body). */
+    @RestResource(exported = false)
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM AnswerOption o WHERE o.question.id IN (SELECT q.id FROM Question q WHERE q.test = :test)")
+    void deleteAllOfTest(@Param("test") Test test);
+
     interface OptionSnapshot {
         Long getQuestionId();
 

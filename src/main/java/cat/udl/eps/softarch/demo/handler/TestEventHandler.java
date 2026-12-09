@@ -19,6 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
+import cat.udl.eps.softarch.demo.repository.QuestionReorderRepository;
+import cat.udl.eps.softarch.demo.repository.QuestionRepository;
+import cat.udl.eps.softarch.demo.repository.ReportRepository;
+import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
@@ -30,13 +35,26 @@ public class TestEventHandler {
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
     final Validator validator;
+    final TestAttemptRepository testAttemptRepository;
+    final ReportRepository reportRepository;
+    final QuestionRepository questionRepository;
+    final AnswerOptionRepository answerOptionRepository;
+    final QuestionReorderRepository questionReorderRepository;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
-                            TestContentService testContentService, Validator validator) {
+                            TestContentService testContentService, Validator validator,
+                            TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
+                            QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
+                            QuestionReorderRepository questionReorderRepository) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
         this.validator = validator;
+        this.testAttemptRepository = testAttemptRepository;
+        this.reportRepository = reportRepository;
+        this.questionRepository = questionRepository;
+        this.answerOptionRepository = answerOptionRepository;
+        this.questionReorderRepository = questionReorderRepository;
     }
 
     @HandleBeforeCreate
@@ -130,8 +148,31 @@ public class TestEventHandler {
     @HandleBeforeDelete
     public void handleTestPreDelete(Test test) {
         User user = CurrentUser.get();
-        if (!CurrentUser.isAdmin(user) && !user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
+        boolean admin = CurrentUser.isAdmin(user);
+        if (!admin && !user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
             throw new AccessDeniedException("Only the author can modify the test");
+        }
+        if (!admin && isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
+            throw new AccessDeniedException("The author cannot delete a test withdrawn by moderation");
+        }
+        checkDeletable(test);
+        // Nothing cascades from a test: its content is removed here, in the transaction of the request
+        questionReorderRepository.deleteAllOfTest(test);
+        answerOptionRepository.deleteAllOfTest(test);
+        questionRepository.deleteAllOfTest(test);
+    }
+
+    // Stored results and reports must survive (US-EST-09)
+    private void checkDeletable(Test test) {
+        long attempts = testAttemptRepository.countByTest(test);
+        if (attempts > 0) {
+            String alternative = test.getTestType() == Test.TestType.OFFICIAL ? "withdraw it" : "make it private";
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This test cannot be deleted because it has "
+                    + attempts + (attempts == 1 ? " attempt" : " attempts") + "; " + alternative + " instead");
+        }
+        if (reportRepository.existsAboutTest(test)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This test cannot be deleted because it has been reported");
         }
     }
 

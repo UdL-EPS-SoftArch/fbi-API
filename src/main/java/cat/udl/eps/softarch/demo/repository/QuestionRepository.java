@@ -4,6 +4,7 @@ import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
@@ -80,6 +81,11 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
     /** Number of questions of a test, shown in the catalog (US-COM-03); internal use only. */
     @RestResource(exported = false)
     long countByTestId(Long testId);
+
+    @RestResource(exported = false)
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM Question q WHERE q.test = :test")
+    void deleteAllOfTest(@Param("test") Test test);
 
     interface QuestionOptionStats {
         Long getQuestionId();

@@ -9,6 +9,10 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 
 public record GeneralStatisticsRange(LocalDate from, LocalDate to) {
+    public static GeneralStatisticsRange parseOptional(String from, String to) {
+        return from == null && to == null ? null : parse(from, to);
+    }
+
     public static GeneralStatisticsRange parse(String from, String to) {
         if (from == null || to == null || from.length() != 10 || to.length() != 10) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use YYYY-MM-DD for both from and to");

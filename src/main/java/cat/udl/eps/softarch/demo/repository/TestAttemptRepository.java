@@ -40,6 +40,7 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     String STATISTICS_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parse(#from, #to)";
     String STATISTICS_START = "CAST(:#{" + STATISTICS_RANGE + ".start()} AS TIMESTAMP WITH TIME ZONE)";
     String STATISTICS_END = "CAST(:#{" + STATISTICS_RANGE + ".endExclusive()} AS TIMESTAMP WITH TIME ZONE)";
+    String PARTICIPATION_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parseOptional(#from, #to)";
 
     enum HistoryType {
         OFFICIAL(Test.TestType.OFFICIAL),
@@ -116,6 +117,36 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         GROUP BY b.starts_at, b.ends_at, b.active_7_since, b.active_30_since
         """)
     GeneralStatistics findGeneralStatistics(@Param("from") String from, @Param("to") String to);
+
+    // Aggregate the rows into one result so Spring Data REST can expose the ranking as a single resource.
+    @RestResource(path = "studentParticipation", rel = "studentParticipation")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query("""
+        SELECT new cat.udl.eps.softarch.demo.repository.StudentParticipation(
+            CAST(json_arrayagg(json_object('testId': ranked.testId, 'title': ranked.title,
+                'attempts': ranked.attempts, 'uniqueStudents': ranked.uniqueStudents)) AS String),
+            CAST(:#{T(cat.udl.eps.softarch.demo.repository.StudentParticipation).byUniqueStudents(#orderBy)} AS Boolean),
+            CAST(:#{T(cat.udl.eps.softarch.demo.repository.StudentParticipation).ascending(#direction)} AS Boolean))
+        FROM (
+            SELECT t.id AS testId, t.title AS title, COUNT(u.id) AS attempts,
+                   COUNT(DISTINCT u.id) AS uniqueStudents
+            FROM Test t
+            LEFT JOIN TestAttempt a ON a.test = t AND a.attemptType = 'REGULAR'
+                AND (:#{#from == null && #to == null} = true OR (
+        """ + "      a.startedAt >= :#{" + PARTICIPATION_RANGE + "?.start()} "
+            + "AND a.startedAt < :#{" + PARTICIPATION_RANGE + "?.endExclusive()}))\n" + """
+            LEFT JOIN a.user u ON u.role = 'STUDENT'
+            WHERE t.status = 'PUBLISHED'
+                AND (:subject IS NULL OR t.subject = :subject)
+                AND (:type IS NULL OR t.testType = :type)
+            GROUP BY t.id, t.title
+        ) ranked
+        """)
+    StudentParticipation findStudentParticipation(@Param("subject") Subject subject,
+                                                  @Param("type") Test.TestType type,
+                                                  @Param("from") String from, @Param("to") String to,
+                                                  @Param("orderBy") String orderBy,
+                                                  @Param("direction") String direction);
 
     @Query("SELECT a FROM TestAttempt a WHERE a.test = :test AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByTest(@Param("test") Test test, Pageable pageable);

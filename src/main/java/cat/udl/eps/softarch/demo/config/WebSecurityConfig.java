@@ -104,6 +104,7 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/subjects/*", "/tests/*", "/badges/*", "/leaderboards/*").permitAll() // Public area for visitors
                 .requestMatchers(HttpMethod.GET, publicReads).permitAll()
                 .requestMatchers(HttpMethod.HEAD, publicReads).permitAll()
+                .requestMatchers(readRequests(paths, "/testAttempts/search/generalStatistics")).hasRole("ADMIN")
                 .requestMatchers(readRequests(paths, "/testAttempts/search/myHistory"))
                     .access(academicReadAccess(referenceId("user"), foreignUser, false))
                 .requestMatchers(readRequests(paths, "/testAttempts/search/findByUser"))

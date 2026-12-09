@@ -37,6 +37,10 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         AND (:#{#type == null} = true OR t.testType = :#{#type?.getTestType()})
         """;
 
+    String STATISTICS_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parse(#from, #to)";
+    String STATISTICS_START = "CAST(:#{" + STATISTICS_RANGE + ".start()} AS TIMESTAMP WITH TIME ZONE)";
+    String STATISTICS_END = "CAST(:#{" + STATISTICS_RANGE + ".endExclusive()} AS TIMESTAMP WITH TIME ZONE)";
+
     enum HistoryType {
         OFFICIAL(Test.TestType.OFFICIAL),
         PRACTICE(Test.TestType.CUSTOM);
@@ -78,6 +82,40 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
                                     @Param("to") Instant to,
                                     @Param("type") HistoryType type,
                                     Pageable pageable);
+
+    @RestResource(path = "generalStatistics", rel = "generalStatistics")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(nativeQuery = true, value = """
+        SELECT CAST(EXTRACT(EPOCH FROM b.starts_at) / 86400 AS BIGINT),
+               CAST(EXTRACT(EPOCH FROM b.ends_at) / 86400 AS BIGINT),
+               (SELECT COUNT(*) FROM demo_user u
+                WHERE u.role = 'STUDENT' AND u.created_at >= b.starts_at AND u.created_at < b.ends_at),
+               COUNT(DISTINCT CASE WHEN a.started_at >= b.active_7_since THEN student.id END),
+               COUNT(DISTINCT student.id),
+               (SELECT COUNT(*) FROM test t WHERE t.status = 'PUBLISHED' AND t.test_type = 'OFFICIAL'
+                AND t.published_at >= b.starts_at AND t.published_at < b.ends_at),
+               (SELECT COUNT(*) FROM test t WHERE t.status = 'PUBLISHED' AND t.test_type = 'CUSTOM'
+                AND t.published_at >= b.starts_at AND t.published_at < b.ends_at),
+               (SELECT STRING_AGG(CONCAT(epoch_day, ':', attempt_count), ',')
+                FROM (
+                    SELECT CAST(FLOOR(EXTRACT(EPOCH FROM a.started_at) / 86400) AS BIGINT) AS epoch_day,
+                           COUNT(*) AS attempt_count
+                    FROM test_attempt a JOIN demo_user u ON u.id = a.user_id
+                    WHERE a.attempt_type = 'REGULAR' AND u.role = 'STUDENT'
+        """ + "              AND a.started_at >= " + STATISTICS_START + " AND a.started_at < " + STATISTICS_END + "\n" + """
+                    GROUP BY epoch_day
+                ) daily_attempts)
+        FROM (
+        """ + "    SELECT " + STATISTICS_START + " AS starts_at, " + STATISTICS_END + " AS ends_at,\n"
+            + "           CAST(:#{" + STATISTICS_RANGE + ".activeSince(7)} AS TIMESTAMP WITH TIME ZONE) AS active_7_since,\n"
+            + "           CAST(:#{" + STATISTICS_RANGE + ".activeSince(30)} AS TIMESTAMP WITH TIME ZONE) AS active_30_since\n" + """
+        ) b
+        LEFT JOIN test_attempt a ON a.attempt_type = 'REGULAR'
+          AND a.started_at >= b.active_30_since AND a.started_at < b.ends_at
+        LEFT JOIN demo_user student ON student.id = a.user_id AND student.role = 'STUDENT'
+        GROUP BY b.starts_at, b.ends_at, b.active_7_since, b.active_30_since
+        """)
+    GeneralStatistics findGeneralStatistics(@Param("from") String from, @Param("to") String to);
 
     @Query("SELECT a FROM TestAttempt a WHERE a.test = :test AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByTest(@Param("test") Test test, Pageable pageable);

@@ -40,6 +40,14 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     String STATISTICS_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parse(#from, #to)";
     String STATISTICS_START = "CAST(:#{" + STATISTICS_RANGE + ".start()} AS TIMESTAMP WITH TIME ZONE)";
     String STATISTICS_END = "CAST(:#{" + STATISTICS_RANGE + ".endExclusive()} AS TIMESTAMP WITH TIME ZONE)";
+    String SUBJECT_STATISTICS_ID = ":#{T(cat.udl.eps.softarch.demo.repository.SubjectStatistics).requireSubjectId(#subject)}";
+    String SUBJECT_STATISTICS_START = ":#{" + STATISTICS_RANGE + ".start()}";
+    String SUBJECT_STATISTICS_END = ":#{" + STATISTICS_RANGE + ".endExclusive()}";
+    String SUBJECT_STATISTICS_ATTEMPTS = """
+        FROM TestAttempt a JOIN a.user u JOIN a.test t
+        WHERE a.attemptType = 'REGULAR' AND u.role = 'STUDENT' AND t.status = 'PUBLISHED'
+        """ + "  AND t.subject.id = " + SUBJECT_STATISTICS_ID + "\n"
+            + "  AND a.startedAt >= " + SUBJECT_STATISTICS_START + " AND a.startedAt < " + SUBJECT_STATISTICS_END + "\n";
     String PARTICIPATION_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parseOptional(#from, #to)";
 
     enum HistoryType {
@@ -117,6 +125,29 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         GROUP BY b.starts_at, b.ends_at, b.active_7_since, b.active_30_since
         """)
     GeneralStatistics findGeneralStatistics(@Param("from") String from, @Param("to") String to);
+
+    @RestResource(path = "subjectStatistics", rel = "subjectStatistics")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query("""
+        SELECT new cat.udl.eps.softarch.demo.repository.SubjectStatistics(
+            (SELECT COUNT(*) FROM Test t
+             WHERE t.status = 'PUBLISHED'
+        """ + "       AND t.subject.id = " + SUBJECT_STATISTICS_ID + "\n"
+            + "       AND t.publishedAt >= " + SUBJECT_STATISTICS_START
+            + " AND t.publishedAt < " + SUBJECT_STATISTICS_END + "),\n" + """
+            COUNT(*), COUNT(DISTINCT u.id),
+            AVG(CASE WHEN a.status = 'SUBMITTED' THEN a.score ELSE NULL END),
+            (SELECT CAST(json_arrayagg(json_object('score': s.score, 'count': s.frequency)
+                                      ORDER BY s.score) AS String)
+             FROM (
+                 SELECT a.score AS score, COUNT(*) AS frequency
+        """ + SUBJECT_STATISTICS_ATTEMPTS + """
+                 AND t.testType = 'OFFICIAL' AND a.status = 'SUBMITTED' AND a.score IS NOT NULL
+                 GROUP BY a.score
+             ) s))
+        """ + SUBJECT_STATISTICS_ATTEMPTS)
+    SubjectStatistics findSubjectStatistics(@Param("subject") Subject subject,
+                                            @Param("from") String from, @Param("to") String to);
 
     // Aggregate the rows into one result so Spring Data REST can expose the ranking as a single resource.
     @RestResource(path = "studentParticipation", rel = "studentParticipation")

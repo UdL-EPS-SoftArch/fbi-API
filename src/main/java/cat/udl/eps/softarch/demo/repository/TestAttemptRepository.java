@@ -48,6 +48,16 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         WHERE a.attemptType = 'REGULAR' AND u.role = 'STUDENT' AND t.status = 'PUBLISHED'
         """ + "  AND t.subject.id = " + SUBJECT_STATISTICS_ID + "\n"
             + "  AND a.startedAt >= " + SUBJECT_STATISTICS_START + " AND a.startedAt < " + SUBJECT_STATISTICS_END + "\n";
+    // Older attempts can establish that a question was shown through an answer or the recorded order.
+    String EVALUATED_QUESTION = """
+        student.id IS NOT NULL AND (
+            snapshot.questionId IS NOT NULL
+            OR (COALESCE(submission.gradingSnapshotRecorded, false) = false AND (
+                answer.id IS NOT NULL
+                OR (submission.questionOrderRecorded = true AND q.id MEMBER OF submission.questionIds)
+            ))
+        )
+        """;
     String PARTICIPATION_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parseOptional(#from, #to)";
 
     enum HistoryType {
@@ -148,6 +158,44 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         """ + SUBJECT_STATISTICS_ATTEMPTS)
     SubjectStatistics findSubjectStatistics(@Param("subject") Subject subject,
                                             @Param("from") String from, @Param("to") String to);
+
+    @RestResource(path = "testStatistics", rel = "testStatistics")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query("""
+        SELECT new cat.udl.eps.softarch.demo.repository.TestStatistics(
+            COUNT(u.id), COUNT(DISTINCT u.id),
+            AVG(CASE WHEN u.id IS NOT NULL AND a.status = 'SUBMITTED' THEN a.score ELSE NULL END),
+            MIN(CASE WHEN u.id IS NOT NULL AND a.status = 'SUBMITTED' THEN a.score ELSE NULL END),
+            MAX(CASE WHEN u.id IS NOT NULL AND a.status = 'SUBMITTED' THEN a.score ELSE NULL END),
+            (SELECT CAST(json_arrayagg(json_object('questionId': counts.questionId,
+                         'evaluated': counts.evaluated, 'correct': counts.correct)
+                         ORDER BY counts.questionOrder, counts.questionId) AS String)
+             FROM (
+                 SELECT q.id AS questionId, q.orderIndex AS questionOrder,
+                        COUNT(CASE WHEN
+        """ + EVALUATED_QUESTION + """
+                        THEN 1 ELSE NULL END) AS evaluated,
+                        COUNT(CASE WHEN (
+        """ + EVALUATED_QUESTION + """
+                        ) AND COALESCE(answer.isCorrect,
+                            COALESCE(fk(answer.selectedOption), snapshot.selectedOptionId) = snapshot.correctOptionId,
+                            false) = true THEN 1 ELSE NULL END) AS correct
+                 FROM Question q
+                 LEFT JOIN TestAttempt submission ON submission.test = q.test
+                     AND submission.status = 'SUBMITTED' AND submission.attemptType = 'REGULAR'
+                 LEFT JOIN submission.user student ON student.role = 'STUDENT'
+                 LEFT JOIN submission.gradingQuestions snapshot ON snapshot.questionId = q.id
+                 LEFT JOIN AnswerAttempt answer ON answer.attempt = submission AND answer.question = q
+                 WHERE q.test = :test
+                 GROUP BY q.id, q.orderIndex
+             ) counts))
+        FROM Test t
+        LEFT JOIN TestAttempt a ON a.test = t AND a.attemptType = 'REGULAR'
+        LEFT JOIN a.user u ON u.role = 'STUDENT'
+        WHERE t = :test AND t.status = 'PUBLISHED'
+        GROUP BY t.id
+        """)
+    Optional<TestStatistics> findTestStatistics(@Param("test") Test test);
 
     // Aggregate the rows into one result so Spring Data REST can expose the ranking as a single resource.
     @RestResource(path = "studentParticipation", rel = "studentParticipation")

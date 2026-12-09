@@ -17,17 +17,18 @@ Feature: Enforce permissions on the server
       | attempt  |
       | answer   |
 
-  Scenario Outline: Only the owner and administrators can read an attempt by its id
+  @US-EST-31
+  Scenario Outline: Only the owner and administrators can read an attempt and its answers by id
     Given I login as "<user>" with password "password"
     When I retrieve the "<resource>" of that attempt
     Then The response code is <status>
     Examples:
       | user                | resource | status |
       | demo                | attempt  | 200    |
-      | marquinhos_malote69 | attempt  | 404    |
+      | marquinhos_malote69 | attempt  | 403    |
       | admin               | attempt  | 200    |
       | demo                | answer   | 200    |
-      | marquinhos_malote69 | answer   | 404    |
+      | marquinhos_malote69 | answer   | 403    |
       | admin               | answer   | 200    |
 
   Scenario Outline: The owner of an attempt cannot be reassigned

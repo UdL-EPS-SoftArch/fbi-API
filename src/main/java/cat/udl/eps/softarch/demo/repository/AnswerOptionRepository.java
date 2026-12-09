@@ -25,15 +25,18 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
         "OR (o.question.test.status = 'PUBLISHED' AND o.question.test.isPublic = true) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
+    String LINK_VISIBILITY_CLAUSE = VISIBILITY_CLAUSE +
+        " OR (o.question.test.testType = 'CUSTOM' AND o.question.test.status = 'PUBLISHED' AND ?#{isAuthenticated()} = true)";
+
     @Override
     @Query("SELECT o FROM AnswerOption o WHERE " + VISIBILITY_CLAUSE)
     Page<AnswerOption> findAll(Pageable pageable);
 
     @Override
-    @Query("SELECT o FROM AnswerOption o WHERE o.id = :id AND (" + VISIBILITY_CLAUSE + ")")
+    @Query("SELECT o FROM AnswerOption o WHERE o.id = :id AND (" + LINK_VISIBILITY_CLAUSE + ")")
     Optional<AnswerOption> findById(@Param("id") Long id);
 
-    @Query("SELECT o FROM AnswerOption o WHERE o.question = :question AND (" + VISIBILITY_CLAUSE + ") ORDER BY o.orderIndex")
+    @Query("SELECT o FROM AnswerOption o WHERE o.question = :question AND (" + LINK_VISIBILITY_CLAUSE + ") ORDER BY o.orderIndex")
     Page<AnswerOption> findByQuestion(@Param("question") Question question, Pageable pageable);
 
     @RestResource(exported = false)
@@ -53,12 +56,21 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     interface OptionSnapshot {
         Long getQuestionId();
 
+        Long getTestId();
+
         String getTestAuthorUsername();
+
+        String getOptionText();
+
+        Boolean getIsCorrect();
+
+        Integer getOrderIndex();
     }
 
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    @Query("SELECT q.id AS questionId, au.username AS testAuthorUsername " +
+    @Query("SELECT q.id AS questionId, t.id AS testId, au.username AS testAuthorUsername, " +
+           "o.optionText AS optionText, o.isCorrect AS isCorrect, o.orderIndex AS orderIndex " +
            "FROM AnswerOption o JOIN o.question q JOIN q.test t LEFT JOIN t.author au WHERE o.id = :id")
     Optional<OptionSnapshot> findSnapshotById(@Param("id") Long id);
 

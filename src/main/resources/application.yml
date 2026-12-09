@@ -8,6 +8,7 @@ spring:
     properties:
       hibernate:
         auto_quote_keyword: true # Columns like "year" or "rank" are SQL reserved words
+        query.hql.json_functions_enabled: true
 
 # Rate limits (US-SEC-02). Override any value with its environment variable,
 # e.g. `fly secrets set RATE_LIMIT_PUBLIC=200`, without rebuilding the app.

@@ -14,8 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Read-only sub-resource of an attempt (US-EST-44): the question-by-question review, optionally
- * filtered with outcome=CORRECT|INCORRECT|UNANSWERED. The attempt is read through its repository,
- * so only its owner or an administrator can see it; anyone else gets a 404.
+ * filtered with outcome=CORRECT|INCORRECT|UNANSWERED. Web security checks the attempt's
+ * ownership before the controller looks it up through the repository.
  */
 @RepositoryRestController
 public class AttemptReviewController {

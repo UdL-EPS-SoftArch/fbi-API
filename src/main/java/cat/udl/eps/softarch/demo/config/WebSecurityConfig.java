@@ -1,11 +1,17 @@
 package cat.udl.eps.softarch.demo.config;
 
+import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
 
-import cat.udl.eps.softarch.demo.domain.TestAttempt;
+import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +26,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.data.repository.query.SecurityEvaluationContextExtension;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
@@ -30,6 +37,7 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.NumberUtils;
 
 import cat.udl.eps.softarch.demo.service.SessionService;
@@ -51,25 +59,39 @@ public class WebSecurityConfig {
         LoginFailureEntryPoint loginFailureEntryPoint,
         PlatformTransactionManager transactionManager,
         TestAttemptRepository attempts,
+        AnswerAttemptRepository answers,
         TestRepository tests,
+        UserRepository users,
         SessionService sessionService,
         SessionTokenLogoutHandler sessionTokenLogoutHandler) throws Exception {
         String[] publicReads = {
                 "/", "/profile", "/profile/**",
                 "/subjects", "/subjects/*", "/subjects/search/findByName", "/subjects/search/findByNameContainingIgnoreCase",
                 "/tests", "/tests/*", "/tests/search/findByAuthor", "/tests/search/findBySubject", "/tests/search/findByTitleContaining",
-                "/tests/search/findPublicPublishedBySubject", "/tests/search/featured", // HomeFeedPathFilter maps /featuredTests here
+                "/tests/search/findPublicPublishedBySubject", "/tests/search/featured", // RestProjectionPathFilter maps /featuredTests here
                 "/tests/search/catalog", "/tests/search/catalogByPopularity", // Catalog search (US-COM-04)
                 "/badges", "/badges/*", "/badges/search/findByName", "/badges/search/findByIsActive",
                 "/leaderboardPeriods", "/leaderboardPeriods/*", "/leaderboards", "/leaderboards/*", "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc", "/leaderboards/search/findBySubjectOrderByRankAsc", "/leaderboards/search/findByUser",
-                "/leaderboards/search/globalSummary", // HomeFeedPathFilter maps /leaderboardSummary here
+                "/leaderboards/search/globalSummary", // RestProjectionPathFilter maps /leaderboardSummary here
                 "/users/*", "/users/search/findByUsernameContaining", "/users/search/publicProfile"
         };
         var paths = PathPatternRequestMatcher.withDefaults();
+        BiPredicate<Authentication, Long> foreignAttempt = (viewer, id) -> attempts.findSnapshotById(id)
+                .filter(attempt -> !viewer.getName().equals(attempt.getOwnerUsername()))
+                .isPresent();
+        BiPredicate<Authentication, Long> foreignAnswer = (viewer, id) -> answers.findSnapshotById(id)
+                .filter(answer -> !viewer.getName().equals(answer.getOwnerUsername()))
+                .isPresent();
+        BiPredicate<Authentication, Long> foreignUser = (viewer, id) ->
+                !(viewer.getPrincipal() instanceof User user && id.equals(user.getId())) && users.existsById(id);
+
         http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests), AuthorizationFilter.class)
+            .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()
                 .requestMatchers("/password-changes/**").denyAll()
+                .requestMatchers(HttpMethod.POST, "/test-validations").hasRole("ADMIN")
+                .requestMatchers("/test-validations", "/test-validations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/password-reset-requests", "/password-reset-validations", "/password-reset-confirmations").permitAll()
                 .requestMatchers("/password-reset-requests/**", "/password-reset-validations/**", "/password-reset-confirmations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/email-verification-requests", "/email-verifications").permitAll()
@@ -82,9 +104,21 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/subjects/*", "/tests/*", "/badges/*", "/leaderboards/*").permitAll() // Public area for visitors
                 .requestMatchers(HttpMethod.GET, publicReads).permitAll()
                 .requestMatchers(HttpMethod.HEAD, publicReads).permitAll()
-                .requestMatchers(paths.matcher(HttpMethod.GET, "/testAttempts/{id}"),
-                        paths.matcher(HttpMethod.HEAD, "/testAttempts/{id}"))
-                    .access(attemptReadAccess(attempts))
+                .requestMatchers(readRequests(paths, "/testAttempts/search/generalStatistics")).hasRole("ADMIN")
+                .requestMatchers(readRequests(paths, "/testAttempts/search/subjectStatistics")).hasRole("ADMIN")
+                .requestMatchers(readRequests(paths, "/testAttempts/search/testStatistics")).hasRole("ADMIN")
+                .requestMatchers(readRequests(paths, "/testAttempts/search/studentParticipation")).hasRole("ADMIN")
+                .requestMatchers(readRequests(paths, "/testAttempts/search/myHistory"))
+                    .access(academicReadAccess(referenceId("user"), foreignUser, false))
+                .requestMatchers(readRequests(paths, "/testAttempts/search/findByUser"))
+                    .access(academicReadAccess(referenceId("user"), foreignUser, true))
+                // Check the reference before Data REST resolves it through the ownership-filtered repository.
+                .requestMatchers(readRequests(paths, "/answerAttempts/search/findByAttempt"))
+                    .access(academicReadAccess(referenceId("attempt"), foreignAttempt, true))
+                .requestMatchers(readRequests(paths, "/testAttempts/{id}/**"))
+                    .access(academicReadAccess(WebSecurityConfig::itemId, foreignAttempt, true))
+                .requestMatchers(readRequests(paths, "/answerAttempts/{id}/**"))
+                    .access(academicReadAccess(WebSecurityConfig::itemId, foreignAnswer, true))
                 .requestMatchers(HttpMethod.POST, "/*/*/*/**").denyAll()
                 .requestMatchers(HttpMethod.PUT, "/*/*/*/**").denyAll()
                 .requestMatchers(HttpMethod.PATCH, "/*/*/*/**").denyAll()
@@ -117,26 +151,55 @@ public class WebSecurityConfig {
         return http.build();
     }
 
-    private AuthorizationManager<RequestAuthorizationContext> attemptReadAccess(TestAttemptRepository attempts) {
+    private static RequestMatcher[] readRequests(PathPatternRequestMatcher.Builder paths, String pattern) {
+        return new RequestMatcher[]{paths.matcher(HttpMethod.GET, pattern), paths.matcher(HttpMethod.HEAD, pattern)};
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> academicReadAccess(
+            Function<RequestAuthorizationContext, Optional<Long>> requestedId,
+            BiPredicate<Authentication, Long> isForeign,
+            boolean allowAdministrators) {
         return AuthorizationManagers.allOf(AuthenticatedAuthorizationManager.authenticated(), (authentication, context) -> {
             var viewer = authentication.get();
-            if (viewer.getAuthorities().stream().anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+            if (allowAdministrators && viewer.getAuthorities().stream()
+                    .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
                 return new AuthorizationDecision(true);
             }
-
-            Long id;
-            try {
-                id = NumberUtils.parseNumber(context.getVariables().get("id"), Long.class);
-            } catch (IllegalArgumentException ex) {
-                return new AuthorizationDecision(true);
-            }
-
-            boolean forbidden = attempts.findSnapshotById(id)
-                    .filter(attempt -> attempt.getStatus() == TestAttempt.Status.SUBMITTED)
-                    .filter(attempt -> !viewer.getName().equals(attempt.getOwnerUsername()))
-                    .isPresent();
+            boolean forbidden = requestedId.apply(context).filter(id -> isForeign.test(viewer, id)).isPresent();
             return new AuthorizationDecision(!forbidden);
         });
+    }
+
+    private static Optional<Long> itemId(RequestAuthorizationContext context) {
+        return parseId(context.getVariables().get("id"));
+    }
+
+    private static Function<RequestAuthorizationContext, Optional<Long>> referenceId(String parameter) {
+        return context -> {
+            String reference = context.getRequest().getParameter(parameter);
+            if (reference == null) {
+                return Optional.empty();
+            }
+            try {
+                String path = URI.create(reference).getPath();
+                if (path == null) {
+                    return Optional.empty();
+                }
+                // Data REST also resolves an entity reference from the last path segment of its URI.
+                String[] segments = path.split("/");
+                return segments.length < 2 ? Optional.empty() : parseId(segments[segments.length - 1]);
+            } catch (IllegalArgumentException ex) {
+                return Optional.empty();
+            }
+        };
+    }
+
+    private static Optional<Long> parseId(String value) {
+        try {
+            return Optional.of(NumberUtils.parseNumber(value, Long.class));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
     }
 
     @Bean

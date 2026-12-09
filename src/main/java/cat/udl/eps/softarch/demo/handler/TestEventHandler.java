@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import java.time.Instant;
+import java.util.Objects;
 
 import org.springframework.data.rest.core.annotation.HandleAfterSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
@@ -9,9 +10,11 @@ import org.springframework.data.rest.core.annotation.HandleBeforeLinkDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeLinkSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
+import org.springframework.data.rest.core.RepositoryConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 
 import cat.udl.eps.softarch.demo.domain.Test;
@@ -28,13 +31,16 @@ public class TestEventHandler {
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
     final TestAttemptRepository testAttemptRepository;
+    final Validator validator;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
-                            TestContentService testContentService, TestAttemptRepository testAttemptRepository) {
+                            TestContentService testContentService, TestAttemptRepository testAttemptRepository,
+                            Validator validator) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
         this.testAttemptRepository = testAttemptRepository;
+        this.validator = validator;
     }
 
     @HandleBeforeCreate
@@ -42,6 +48,15 @@ public class TestEventHandler {
         User user = CurrentUser.get();
         test.setAuthor(user);
         checkOfficialByAdmin(test, user);
+        // Official tests are based on exams or official material of a given year (US-ADM-08)
+        if (test.getTestType() == Test.TestType.OFFICIAL && test.getYear() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An official test needs a year");
+        }
+        if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
+            requireModerationReason(test, CurrentUser.isAdmin(user));
+        } else {
+            test.setModerationReason(null);
+        }
         // An archived subject keeps its tests, but no new ones can be added to it
         if (test.getSubject() != null && !test.getSubject().isActive()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tests cannot be created in an archived subject");
@@ -49,8 +64,23 @@ public class TestEventHandler {
         // A new test has no questions yet, so it can only be published once they are added
         if (test.getStatus() == Test.Status.PUBLISHED) {
             testContentService.checkPublishable(test);
+            validatePublishedTest(test);
         }
         setPublishedAt(test);
+    }
+
+    private boolean reviewedContentChanged(Test test) {
+        Test stored = testRepository.findStoredContent(test.getId()).orElseThrow();
+        return !Objects.equals(stored.getTitle(), test.getTitle())
+                || !Objects.equals(stored.getDescription(), test.getDescription())
+                || !Objects.equals(stored.getYear(), test.getYear())
+                || !Objects.equals(stored.getSource(), test.getSource())
+                || !Objects.equals(stored.getTags(), test.getTags())
+                || !Objects.equals(stored.getDifficulty(), test.getDifficulty())
+                || stored.getTestType() != test.getTestType()
+                || !Objects.equals(CurrentUser.usernameOf(stored.getAuthor()), CurrentUser.usernameOf(test.getAuthor()))
+                || !Objects.equals(stored.getSubject() == null ? null : stored.getSubject().getId(),
+                                   test.getSubject() == null ? null : test.getSubject().getId());
     }
 
     @HandleBeforeSave
@@ -63,8 +93,9 @@ public class TestEventHandler {
         TestRepository.TestSnapshot stored = testRepository.findSnapshotById(test.getId())
                 .orElseThrow(() -> new AccessDeniedException("Test not found"));
 
+        boolean author = user.getUsername().equals(stored.getAuthorUsername());
         if (!admin) {
-            if (!user.getUsername().equals(stored.getAuthorUsername())) {
+            if (!author) {
                 throw new AccessDeniedException("Only the author can modify the test");
             }
             if (stored.getTestType() == Test.TestType.OFFICIAL) {
@@ -73,20 +104,25 @@ public class TestEventHandler {
             if (!user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
                 throw new AccessDeniedException("The author of a test cannot be changed");
             }
-            // Withdrawn by moderation: only an administrator can bring it back
-            if (stored.getStatus() == Test.Status.WITHDRAWN && test.getStatus() != Test.Status.WITHDRAWN) {
-                throw new AccessDeniedException("Only administrators can restore a withdrawn test");
-            }
         }
         checkOfficialByAdmin(test, user);
+        checkCustomTestStatus(test, stored, author, admin);
         checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
-        if (test.getStatus() == Test.Status.PUBLISHED && stored.getStatus() != Test.Status.PUBLISHED) {
-            testContentService.checkPublishable(test);
-        } else {
-            testContentService.checkVisibility(test);
+        if (test.getStatus() == Test.Status.PUBLISHED) {
+            if (stored.getStatus() != Test.Status.PUBLISHED) {
+                testContentService.checkPublishable(test);
+                validatePublishedTest(test);
+            } else {
+                validatePublishedTest(test);
+                testContentService.checkVisibility(test);
+            }
+        }
+        if (test.getValidatedAt() != null && reviewedContentChanged(test)) {
+            test.setValidatedBy(null);
+            test.setValidatedAt(null);
         }
         setPublishedAt(test);
     }
@@ -140,6 +176,55 @@ public class TestEventHandler {
         if (official && testAttemptRepository.hasRecordedResults(test.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The subject of an official test cannot be changed once it has recorded results");
+        }
+    }
+
+    private void checkCustomTestStatus(Test test, TestRepository.TestSnapshot stored, boolean author, boolean admin) {
+        boolean wasWithdrawn = isWithdrawnCustomTest(stored.getTestType(), stored.getStatus());
+        boolean isWithdrawn = isWithdrawnCustomTest(test.getTestType(), test.getStatus());
+        boolean customTest = stored.getTestType() == Test.TestType.CUSTOM || test.getTestType() == Test.TestType.CUSTOM;
+        if (wasWithdrawn && author) {
+            throw new AccessDeniedException("The author cannot change a test withdrawn by moderation");
+        }
+        if (customTest && test.getTestType() != stored.getTestType()
+                && (stored.getStatus() == Test.Status.WITHDRAWN || test.getStatus() == Test.Status.WITHDRAWN)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The test type cannot change during moderation");
+        }
+        if ((wasWithdrawn || isWithdrawn)
+                && !Objects.equals(stored.getAuthorUsername(), CurrentUser.usernameOf(test.getAuthor()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The author cannot change during moderation");
+        }
+        if (customTest && stored.getStatus() == Test.Status.PUBLISHED && test.getStatus() == Test.Status.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A published custom test cannot return to draft");
+        }
+        if (!isWithdrawn) {
+            test.setModerationReason(null);
+        } else if (wasWithdrawn) {
+            test.setModerationReason(stored.getModerationReason());
+        } else {
+            requireModerationReason(test, admin);
+        }
+    }
+
+    private boolean isWithdrawnCustomTest(Test.TestType type, Test.Status status) {
+        return type == Test.TestType.CUSTOM && status == Test.Status.WITHDRAWN;
+    }
+
+    private void requireModerationReason(Test test, boolean admin) {
+        if (!admin) {
+            throw new AccessDeniedException("Only administrators can withdraw a test for moderation");
+        }
+        String reason = test.getModerationReason();
+        if (reason == null || reason.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A moderation reason is required");
+        }
+        test.setModerationReason(reason.strip());
+    }
+
+    private void validatePublishedTest(Test test) {
+        var errors = validator.validateObject(test);
+        if (errors.hasErrors()) {
+            throw new RepositoryConstraintViolationException(errors);
         }
     }
 

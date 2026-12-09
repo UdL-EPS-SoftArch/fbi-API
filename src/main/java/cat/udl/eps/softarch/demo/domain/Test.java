@@ -2,6 +2,7 @@ package cat.udl.eps.softarch.demo.domain;
 
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.*;
@@ -11,11 +12,14 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.validator.constraints.Length;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import org.springframework.format.annotation.DateTimeFormat;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -86,7 +90,17 @@ public class Test extends UriEntity<Long> {
     @Enumerated(EnumType.STRING)
     private Status status = Status.DRAFT;
 
+    @JdbcTypeCode(SqlTypes.LONG32VARCHAR)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonSerialize(using = ModerationReasonSerializer.class)
+    private String moderationReason;
+
     private Integer year;
+
+    // Where the content of an official test comes from, e.g. "Final exam, June 2025" (US-ADM-08)
+    @Length(max = 200, message = "The source can have at most 200 characters")
+    @Column(length = 200)
+    private String source;
 
     @PositiveOrZero
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
@@ -97,6 +111,12 @@ public class Test extends UriEntity<Long> {
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant publishedAt;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String validatedBy;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Instant validatedAt;
 
     @CreatedDate
     @DateTimeFormat

@@ -6,6 +6,7 @@ Feature: Administrative attempts do not participate in competition
     And I have a draft "OFFICIAL" test "Administrative exam" in subject "Administrative scoring"
     And I add a question to test "Administrative exam" worth 2 points with 2 options, 1 of them correct
     And I add a question to test "Administrative exam" worth 3 points with 2 options, 1 of them correct
+    And I add 3 valid questions worth 0 points each to test "Administrative exam"
     And I publish the test "Administrative exam" with public visibility "true"
 
   Scenario: An administrator receives a stored graded result without competing

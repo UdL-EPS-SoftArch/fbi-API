@@ -8,10 +8,15 @@ import java.util.List;
  */
 public record PublicationCheck(boolean publishable, List<Requirement> requirements) {
 
+    public static final String TITLE_REQUIRED = "TITLE_REQUIRED";
+    public static final String SUBJECT_REQUIRED = "SUBJECT_REQUIRED";
     public static final String HAS_QUESTIONS = "HAS_QUESTIONS";
+    public static final String QUESTION_TEXT_REQUIRED = "QUESTION_TEXT_REQUIRED";
     public static final String MIN_OPTIONS = "MIN_OPTIONS";
     public static final String MAX_OPTIONS = "MAX_OPTIONS";
     public static final String ONE_CORRECT_OPTION = "ONE_CORRECT_OPTION";
+    public static final String NON_NEGATIVE_SCORE = "NON_NEGATIVE_SCORE";
+    public static final String POSITIVE_MAX_SCORE = "POSITIVE_MAX_SCORE";
     public static final String OFFICIAL_PUBLIC = "OFFICIAL_PUBLIC";
 
     public static PublicationCheck of(List<Requirement> requirements) {

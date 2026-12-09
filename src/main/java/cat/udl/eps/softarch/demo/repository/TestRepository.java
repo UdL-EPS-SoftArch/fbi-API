@@ -17,6 +17,7 @@ import org.springframework.data.rest.core.annotation.RestResource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,6 +42,14 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
 
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE t.author = :user AND (" + VISIBILITY_CLAUSE + ")")
     Page<Test> findByAuthor(@Param("user") User author, Pageable pageable);
+
+    @RestResource(path = "myTests", rel = "myTests")
+    @Query("""
+        SELECT t FROM Test t
+        WHERE t.author.username = ?#{authentication.name} AND t.testType = 'CUSTOM'
+        AND (:status IS NULL OR t.status = :status)
+        """)
+    Page<Test> findMyTests(@Param("status") Test.Status status, Pageable pageable);
 
     @RestResource(exported = false)
     @Query("""
@@ -102,6 +111,21 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @Query("SELECT t FROM Test t WHERE t.id = :id")
     Optional<Test> lockForContentChange(@Param("id") Long id);
 
+    @RestResource(exported = false)
+    @Modifying
+    @Transactional
+    @Query("UPDATE Test t SET t.validatedBy = :reviewer, t.validatedAt = :timestamp " +
+           "WHERE t.id = :id AND t.testType = 'OFFICIAL' AND t.status = 'DRAFT'")
+    int recordValidation(@Param("id") Long id, @Param("reviewer") String reviewer,
+                         @Param("timestamp") Instant timestamp);
+
+    @RestResource(exported = false)
+    @Modifying
+    @Transactional
+    @Query("UPDATE Test t SET t.validatedBy = NULL, t.validatedAt = NULL " +
+           "WHERE t.id = :id AND t.validatedAt IS NOT NULL")
+    void clearValidation(@Param("id") Long id);
+
     /** Derived value: only written by the server when the questions of the test change. */
     @RestResource(exported = false)
     @Modifying
@@ -135,13 +159,21 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
         Test.TestType getTestType();
 
         Long getSubjectId();
+        Boolean getIsPublic();
+        String getModerationReason();
     }
 
     // REQUIRES_NEW: runs in its own session, so it always sees the committed row and never the
     // entity that Spring Data REST has already merged with the JSON of the current request.
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType, t.subject.id AS subjectId " +
+    @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType, " +
+           "t.isPublic AS isPublic, t.moderationReason AS moderationReason, t.subject.id AS subjectId " +
            "FROM Test t LEFT JOIN t.author u WHERE t.id = :id")
     Optional<TestSnapshot> findSnapshotById(@Param("id") Long id);
+
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT t FROM Test t WHERE t.id = :id")
+    Optional<Test> findStoredContent(@Param("id") Long id);
 }

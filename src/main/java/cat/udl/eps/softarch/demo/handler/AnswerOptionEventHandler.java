@@ -2,6 +2,7 @@ package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Question;
+import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
@@ -58,9 +59,7 @@ public class AnswerOptionEventHandler {
         AnswerOptionRepository.OptionSnapshot stored = answerOptionRepository.findSnapshotById(option.getId())
                 .orElseThrow(() -> new AccessDeniedException("Answer option not found"));
 
-        if (!CurrentUser.isAdmin(user) && !user.getUsername().equals(stored.getTestAuthorUsername())) {
-            throw new AccessDeniedException("Only the test author can manage its answer options");
-        }
+        checkTestAccess(user, stored.getTestType(), stored.getTestAuthorUsername());
         checkTargetQuestion(option.getQuestion(), user);
         if (option.getQuestion() == null) {
             return; // Rejected by @NotNull validation
@@ -131,8 +130,19 @@ public class AnswerOptionEventHandler {
         if (question == null) {
             return; // Rejected by @NotNull validation
         }
-        String authorUsername = question.getTest() == null ? null : CurrentUser.usernameOf(question.getTest().getAuthor());
-        if (!CurrentUser.isAdmin(user) && !user.getUsername().equals(authorUsername)) {
+        Test test = question.getTest();
+        checkTestAccess(user, test == null ? null : test.getTestType(),
+                test == null ? null : CurrentUser.usernameOf(test.getAuthor()));
+    }
+
+    private void checkTestAccess(User user, Test.TestType type, String authorUsername) {
+        if (CurrentUser.isAdmin(user)) {
+            return;
+        }
+        if (type == Test.TestType.OFFICIAL) {
+            throw new AccessDeniedException("Only administrators can manage official test answer options");
+        }
+        if (!user.getUsername().equals(authorUsername)) {
             throw new AccessDeniedException("Only the test author can manage its answer options");
         }
     }

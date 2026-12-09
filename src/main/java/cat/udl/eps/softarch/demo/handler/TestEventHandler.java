@@ -43,7 +43,7 @@ public class TestEventHandler {
     public void handleTestPreCreate(Test test) {
         User user = CurrentUser.get();
         test.setAuthor(user);
-        checkOfficialByAdmin(test, user);
+        checkOfficialByAdmin(test.getTestType(), user);
         // Official tests are based on exams or official material of a given year (US-ADM-08)
         if (test.getTestType() == Test.TestType.OFFICIAL && test.getYear() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An official test needs a year");
@@ -94,14 +94,12 @@ public class TestEventHandler {
             if (!author) {
                 throw new AccessDeniedException("Only the author can modify the test");
             }
-            if (stored.getTestType() == Test.TestType.OFFICIAL) {
-                throw new AccessDeniedException("Only administrators can manage official tests");
-            }
+            checkOfficialByAdmin(stored.getTestType(), user);
             if (!user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
                 throw new AccessDeniedException("The author of a test cannot be changed");
             }
         }
-        checkOfficialByAdmin(test, user);
+        checkOfficialByAdmin(test.getTestType(), user);
         checkCustomTestStatus(test, stored, author, admin);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
@@ -130,6 +128,7 @@ public class TestEventHandler {
     @HandleBeforeDelete
     public void handleTestPreDelete(Test test) {
         User user = CurrentUser.get();
+        checkOfficialByAdmin(test.getTestType(), user);
         if (!CurrentUser.isAdmin(user) && !user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
             throw new AccessDeniedException("Only the author can modify the test");
         }
@@ -143,8 +142,8 @@ public class TestEventHandler {
         }
     }
 
-    private void checkOfficialByAdmin(Test test, User user) {
-        if (test.getTestType() == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
+    private void checkOfficialByAdmin(Test.TestType type, User user) {
+        if (type == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
             throw new AccessDeniedException("Only administrators can manage official tests");
         }
     }

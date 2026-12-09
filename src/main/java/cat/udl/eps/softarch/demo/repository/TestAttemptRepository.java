@@ -2,7 +2,6 @@ package cat.udl.eps.softarch.demo.repository;
 
 import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.domain.Test;
-import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
 import org.springframework.data.domain.Page;

@@ -50,7 +50,7 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 && path.matches("/testAttempts/[^/]+");
         boolean answerWrite = WRITE_METHODS.contains(request.getMethod())
                 && (path.equals("/answerAttempts") || path.matches("/answerAttempts/[^/]+"));
-        return testUpdateId(request, path) == null
+        return testWriteId(request, path) == null
                 && !questionWrite && !attemptUpdate && !reorder && !validation && !attemptCreate && !answerWrite;
     }
 
@@ -60,9 +60,9 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
         TransactionStatus transaction = transactionManager.getTransaction(new DefaultTransactionDefinition());
         try {
             String path = request.getRequestURI().substring(request.getContextPath().length());
-            Long testId = testUpdateId(request, path);
+            Long testId = testWriteId(request, path);
             if (testId != null) {
-                // Serialize publication with question and answer-option changes before loading the test.
+                // Serialize publication and deletion with content and attempt changes before loading the test.
                 tests.lockForContentChange(testId);
             }
             if (Set.of("PUT", "PATCH").contains(request.getMethod()) && path.matches("/testAttempts/[0-9]+")) {
@@ -111,8 +111,8 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
         }
     }
 
-    private Long testUpdateId(HttpServletRequest request, String path) {
-        if (!Set.of("PUT", "PATCH").contains(request.getMethod()) || !path.matches("/tests/[0-9]+")) {
+    private Long testWriteId(HttpServletRequest request, String path) {
+        if (!Set.of("PUT", "PATCH", "DELETE").contains(request.getMethod()) || !path.matches("/tests/[0-9]+")) {
             return null;
         }
         try {

@@ -32,6 +32,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -162,10 +163,19 @@ public class SubjectLeaderboardParticipationStepDefs {
     @When("{string} submits {string} with correct answers to questions {string} as {string}")
     public void submitAttempt(String student, String testName, String answeredQuestions, String alias) throws Exception {
         PublishedTest published = publishedTests.get(testName);
+        List<AnswerOption> selectedOptions = new ArrayList<>();
+        for (String number : answeredQuestions.split(",")) {
+            selectedOptions.add(published.correctOptions().get(Integer.parseInt(number.strip()) - 1));
+        }
+        submitWithOptions(student, testName, selectedOptions, alias);
+    }
+
+    void submitWithOptions(String student, String testName, List<AnswerOption> selectedOptions, String alias)
+            throws Exception {
+        PublishedTest published = publishedTests.get(testName);
         User participant = student.equals("admin") ? users.findByUsername("admin").orElseThrow() : students.get(student);
         Attempt attempt = startAttempt(participant, published.test());
-        for (String number : answeredQuestions.split(",")) {
-            AnswerOption option = published.correctOptions().get(Integer.parseInt(number.strip()) - 1);
+        for (AnswerOption option : selectedOptions) {
             sendJson(post("/answerAttempts"), Map.of(
                     "attempt", attempt.uri().toString(),
                     "question", option.getQuestion().getUri(),
@@ -191,12 +201,16 @@ public class SubjectLeaderboardParticipationStepDefs {
 
     @Then("the participation attempt {string} is submitted with score {int}")
     public void assertAttempt(String alias, int score) throws Exception {
+        authentication.iLoginAsWithPassword(submittedAttempts.get(alias).student().getUsername(), PASSWORD);
+        submittedAttempt(alias).andExpect(jsonPath("$.score").value(score));
+    }
+
+    ResultActions submittedAttempt(String alias) throws Exception {
         Attempt attempt = submittedAttempts.get(alias);
-        authentication.iLoginAsWithPassword(attempt.student().getUsername(), PASSWORD);
-        request(get(attempt.uri()))
+        return steps.mockMvc.perform(get(attempt.uri()).accept(MediaType.APPLICATION_JSON)
+                        .with(httpBasic(attempt.student().getUsername(), PASSWORD)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SUBMITTED"))
-                .andExpect(jsonPath("$.score").value(score));
+                .andExpect(jsonPath("$.status").value("SUBMITTED"));
     }
 
     @When("the administrator changes participation test {string} to {string}")
@@ -245,7 +259,19 @@ public class SubjectLeaderboardParticipationStepDefs {
         return students.get(alias).getUsername();
     }
 
-    @After("@US-EST-05 or @US-EST-06")
+    Subject fixtureSubject(String name) {
+        return fixtureSubjects.get(name);
+    }
+
+    Test fixtureTest(String name) {
+        return publishedTests.get(name).test();
+    }
+
+    Question fixtureQuestion(String test, int number) {
+        return publishedTests.get(test).correctOptions().get(number - 1).getQuestion();
+    }
+
+    @After("@US-EST-05 or @US-EST-06 or @US-ADM-17 or @US-ADM-18")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);
@@ -255,6 +281,7 @@ public class SubjectLeaderboardParticipationStepDefs {
         questions.deleteAllById(questionIds);
         tests.deleteAllById(testIds);
         for (User student : students.values()) {
+            jdbc.update("DELETE FROM notification WHERE recipient_id = ?", student.getId());
             jdbc.update("DELETE FROM user_badge WHERE user_id = ?", student.getId());
             jdbc.update("DELETE FROM leaderboard WHERE user_id = ?", student.getId());
         }

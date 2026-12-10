@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.config;
 
+import cat.udl.eps.softarch.demo.domain.LeaderboardCorrection;
 import cat.udl.eps.softarch.demo.repository.AnswerKeyProjection;
 import cat.udl.eps.softarch.demo.repository.CatalogTestProjection;
 import cat.udl.eps.softarch.demo.repository.FeaturedTestProjection;
@@ -15,6 +16,7 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 public class HomeFeedProjectionConfig implements RepositoryRestConfigurer {
     @Override
     public void configureRepositoryRestConfiguration(RepositoryRestConfiguration config, CorsRegistry cors) {
+        config.exposeIdsFor(LeaderboardCorrection.class);
         config.getProjectionConfiguration().addProjection(FeaturedTestProjection.class);
         config.getProjectionConfiguration().addProjection(LeaderboardSummaryProjection.class);
         config.getProjectionConfiguration().addProjection(AnswerKeyProjection.class);

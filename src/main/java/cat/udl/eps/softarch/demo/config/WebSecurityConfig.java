@@ -17,6 +17,7 @@ import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
+import cat.udl.eps.softarch.demo.service.LeaderboardPeriodService;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -71,6 +72,7 @@ public class WebSecurityConfig {
         AnswerOptionRepository options,
         UserRepository users,
         AuditLogService audit,
+        LeaderboardPeriodService periods,
         SessionService sessionService,
         SessionTokenLogoutHandler sessionTokenLogoutHandler) throws Exception {
         String[] publicReads = {
@@ -105,7 +107,9 @@ public class WebSecurityConfig {
         RequestMatcher auditRoutes = new OrRequestMatcher(paths.matcher("/auditEntries"), paths.matcher("/auditEntries/**"));
         RequestMatcher administrativeRoutes = new OrRequestMatcher(
                 requests(paths, HttpMethod.POST, "/test-validations", "/subjects", "/badges", "/leaderboards",
-                        "/notifications", "/administrator-role-changes", "/account-suspension-changes"),
+                        "/notifications", "/administrator-role-changes", "/account-suspension-changes",
+                        "/leaderboard-period-closures", "/leaderboard-corrections",
+                        "/leaderboard-correction-applications", "/leaderboard-correction-cancellations"),
                 requests(paths, HttpMethod.PUT, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.PATCH, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.DELETE, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*",
@@ -121,7 +125,7 @@ public class WebSecurityConfig {
                 auditRoutes);
         var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, audit);
 
-        http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests), AuthorizationFilter.class)
+        http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
             .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
@@ -131,6 +135,10 @@ public class WebSecurityConfig {
                 .requestMatchers("/test-validations", "/test-validations/**").denyAll()
                 .requestMatchers("/administrator-role-changes", "/administrator-role-changes/**").denyAll()
                 .requestMatchers("/account-suspension-changes", "/account-suspension-changes/**").denyAll()
+                .requestMatchers("/leaderboard-period-closures", "/leaderboard-period-closures/**").denyAll()
+                .requestMatchers("/leaderboard-corrections", "/leaderboard-corrections/**",
+                        "/leaderboard-correction-applications", "/leaderboard-correction-applications/**",
+                        "/leaderboard-correction-cancellations", "/leaderboard-correction-cancellations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/password-reset-requests", "/password-reset-validations", "/password-reset-confirmations").permitAll()
                 .requestMatchers("/password-reset-requests/**", "/password-reset-validations/**", "/password-reset-confirmations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/email-verification-requests", "/email-verifications").permitAll()

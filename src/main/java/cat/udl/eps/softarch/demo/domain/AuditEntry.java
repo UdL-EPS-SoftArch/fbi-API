@@ -41,6 +41,8 @@ public class AuditEntry extends UriEntity<Long> {
         ADMIN_ROLE_REVOKED,
         ACCOUNT_SUSPENDED,
         ACCOUNT_REACTIVATED,
+        LEADERBOARD_CORRECTED,
+        LEADERBOARD_PERIOD_CLOSED,
         ACCESS_DENIED
     }
 

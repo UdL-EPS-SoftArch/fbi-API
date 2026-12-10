@@ -59,6 +59,7 @@ public class TestAttempt extends UriEntity<Long> {
             return null;
         }
         return gradingQuestions.stream()
+                .filter(question -> !question.isAnnulled())
                 .map(AttemptQuestion::getQuestionScore)
                 .filter(Objects::nonNull)
                 .mapToInt(Integer::intValue)

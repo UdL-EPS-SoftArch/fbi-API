@@ -51,7 +51,7 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     // Older attempts can establish that a question was shown through an answer or the recorded order.
     String EVALUATED_QUESTION = """
         student.id IS NOT NULL AND (
-            snapshot.questionId IS NOT NULL
+            (snapshot.questionId IS NOT NULL AND COALESCE(snapshot.annulled, false) = false)
             OR (COALESCE(submission.gradingSnapshotRecorded, false) = false AND (
                 answer.id IS NOT NULL
                 OR (submission.questionOrderRecorded = true AND q.id MEMBER OF submission.questionIds)
@@ -312,6 +312,38 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
            "AND (a.submittedAt IS NULL OR a.submittedAt < p.startsAt)) " +
            "ORDER BY u.id, t.id, a.submittedAt, a.id")
     List<TestAttempt> listEligibleForRanking();
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
+        WHERE t.id = :testId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+          AND EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.id = :periodId
+            AND (p.startsAt IS NULL OR a.submittedAt >= p.startsAt)
+            AND (p.endsAt IS NULL OR a.submittedAt IS NULL OR a.submittedAt < p.endsAt))
+        ORDER BY u.id, a.submittedAt, a.id
+        """)
+    List<TestAttempt> listCorrectionAttempts(@Param("testId") Long testId, @Param("periodId") Long periodId);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
+        WHERE a.countsForLeaderboard = true AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+          AND t.testType = 'OFFICIAL' AND t.status = 'PUBLISHED' AND t.isPublic = true AND u.role = 'STUDENT'
+          AND EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.id = :periodId
+            AND (p.startsAt IS NULL OR a.submittedAt >= p.startsAt)
+            AND (a.submittedAt IS NULL OR a.submittedAt < p.endsAt))
+        ORDER BY u.id, t.id, a.submittedAt, a.id
+        """)
+    List<TestAttempt> listLegacyRankingAttempts(@Param("periodId") Long periodId);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
+        WHERE a.id IN (SELECT frozenId FROM LeaderboardPeriod p JOIN p.rankingAttemptIds frozenId
+                       WHERE p.id = :periodId)
+        ORDER BY u.id, t.id, a.submittedAt, a.id
+        """)
+    List<TestAttempt> listFrozenRankingAttempts(@Param("periodId") Long periodId);
 
     /** Regular submitted attempts of a user on official tests (badge evaluation, 2.4.6). */
     @RestResource(exported = false)

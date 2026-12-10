@@ -79,6 +79,10 @@ public class CloseLeaderboardPeriodStepDefs {
         periods.findAll().forEach(period -> originalPeriodIds.add(period.getId()));
     }
 
+    Long rememberedPeriodId() {
+        return originalPeriod.getId();
+    }
+
     @Given("an older period has a {string} ranking with score {int} for {string}")
     public void prepareOlderRanking(String subject, int score, String student) {
         LeaderboardPeriod period = new LeaderboardPeriod();
@@ -262,7 +266,7 @@ public class CloseLeaderboardPeriodStepDefs {
         return closure;
     }
 
-    @After(value = "@US-ADM-18", order = 9999)
+    @After(value = "@US-ADM-17 or @US-ADM-18", order = 9999)
     public void restorePeriodsAfterRemovingFixtures() {
         if (originalPeriod == null) {
             return;

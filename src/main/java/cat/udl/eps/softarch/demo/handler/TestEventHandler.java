@@ -20,6 +20,7 @@ import org.springframework.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 
 import cat.udl.eps.softarch.demo.config.QuestionTransactionFilter;
+import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
@@ -28,6 +29,8 @@ import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 
@@ -44,12 +47,14 @@ public class TestEventHandler {
     final AnswerOptionRepository answerOptionRepository;
     final QuestionReorderRepository questionReorderRepository;
     final HttpServletRequest request; // proxy of the current request
+    private final AuditLogService audit;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
                             TestContentService testContentService, Validator validator,
                             TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
                             QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
-                            QuestionReorderRepository questionReorderRepository, HttpServletRequest request) {
+                            QuestionReorderRepository questionReorderRepository, HttpServletRequest request,
+                            AuditLogService audit) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
@@ -60,13 +65,14 @@ public class TestEventHandler {
         this.answerOptionRepository = answerOptionRepository;
         this.questionReorderRepository = questionReorderRepository;
         this.request = request;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
     public void handleTestPreCreate(Test test) {
         User user = CurrentUser.get();
         test.setAuthor(user);
-        checkOfficialByAdmin(test, user);
+        checkOfficialByAdmin(test.getTestType(), user);
         // Official tests are based on exams or official material of a given year (US-ADM-08)
         if (test.getTestType() == Test.TestType.OFFICIAL && test.getYear() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An official test needs a year");
@@ -117,14 +123,12 @@ public class TestEventHandler {
             if (!author) {
                 throw new AccessDeniedException("Only the author can modify the test");
             }
-            if (stored.getTestType() == Test.TestType.OFFICIAL) {
-                throw new AccessDeniedException("Only administrators can manage official tests");
-            }
+            checkOfficialByAdmin(stored.getTestType(), user);
             if (!user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
                 throw new AccessDeniedException("The author of a test cannot be changed");
             }
         }
-        checkOfficialByAdmin(test, user);
+        checkOfficialByAdmin(test.getTestType(), user);
         checkCustomTestStatus(test, stored, author, admin);
         checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
@@ -145,6 +149,32 @@ public class TestEventHandler {
             test.setValidatedAt(null);
         }
         setPublishedAt(test);
+        auditTransition(user, test, stored.getStatus());
+    }
+
+    private void auditTransition(User user, Test test, Test.Status previousStatus) {
+        if (!CurrentUser.isAdmin(user) || previousStatus == test.getStatus()) {
+            return;
+        }
+        if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
+            audit.record(user, Action.TEST_MODERATION_WITHDRAWN, test, test.getModerationReason());
+        } else if (test.getTestType() == Test.TestType.OFFICIAL) {
+            auditOfficialTransition(user, test, previousStatus);
+        }
+    }
+
+    private void auditOfficialTransition(User user, Test test, Test.Status previousStatus) {
+        if (test.getStatus() == Test.Status.PUBLISHED) {
+            audit.record(user, Action.TEST_PUBLISHED, test, "Official test published");
+            if (previousStatus == Test.Status.WITHDRAWN) {
+                audit.record(user, Action.RANKINGS_RECALCULATED, test, "Official test republished");
+            }
+        } else if (test.getStatus() == Test.Status.WITHDRAWN) {
+            audit.record(user, Action.TEST_WITHDRAWN, test, "Official test withdrawn");
+            if (previousStatus == Test.Status.PUBLISHED) {
+                audit.record(user, Action.RANKINGS_RECALCULATED, test, "Published official test withdrawn");
+            }
+        }
     }
 
     @HandleBeforeLinkSave
@@ -157,6 +187,7 @@ public class TestEventHandler {
     public void handleTestPreDelete(Test test) {
         User user = CurrentUser.get();
         boolean admin = CurrentUser.isAdmin(user);
+        checkOfficialByAdmin(test.getTestType(), user);
         if (!admin && !user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
             throw new AccessDeniedException("Only the author can modify the test");
         }
@@ -192,9 +223,9 @@ public class TestEventHandler {
         }
     }
 
-    private void checkOfficialByAdmin(Test test, User user) {
-        if (test.getTestType() == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
-            throw new AccessDeniedException("Only administrators can manage official tests");
+    private void checkOfficialByAdmin(Test.TestType type, User user) {
+        if (type == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
+            throw new AdministrativeAccessDeniedException("Only administrators can manage official tests");
         }
     }
 
@@ -255,7 +286,7 @@ public class TestEventHandler {
 
     private void requireModerationReason(Test test, boolean admin) {
         if (!admin) {
-            throw new AccessDeniedException("Only administrators can withdraw a test for moderation");
+            throw new AdministrativeAccessDeniedException("Only administrators can withdraw a test for moderation");
         }
         String reason = test.getModerationReason();
         if (reason == null || reason.isBlank()) {

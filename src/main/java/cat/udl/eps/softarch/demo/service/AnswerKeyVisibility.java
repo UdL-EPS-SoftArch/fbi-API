@@ -1,14 +1,14 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.AnswerOption;
+import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * Decides who may see the answer key (US-EST-18): only the author of the test and administrators.
- * Anyone else gets {@code null}, so asking for the answerKey projection reveals nothing.
+ * Administrators can see all answer keys. Students can see the keys of custom tests they authored.
  */
 @Component("answerKeyVisibility")
 public class AnswerKeyVisibility {
@@ -18,17 +18,14 @@ public class AnswerKeyVisibility {
         if (auth == null || !(auth.getPrincipal() instanceof User user)) {
             return null;
         }
-        if (user.getRole() == User.Role.ADMIN || user.getUsername().equals(authorOf(option))) {
+        if (user.getRole() == User.Role.ADMIN) {
+            return option.getIsCorrect();
+        }
+        Test test = option.getQuestion() == null ? null : option.getQuestion().getTest();
+        if (test != null && test.getTestType() == Test.TestType.CUSTOM && test.getAuthor() != null
+                && user.getUsername().equals(test.getAuthor().getUsername())) {
             return option.getIsCorrect();
         }
         return null;
-    }
-
-    private static String authorOf(AnswerOption option) {
-        if (option.getQuestion() == null || option.getQuestion().getTest() == null
-                || option.getQuestion().getTest().getAuthor() == null) {
-            return null;
-        }
-        return option.getQuestion().getTest().getAuthor().getUsername();
     }
 }

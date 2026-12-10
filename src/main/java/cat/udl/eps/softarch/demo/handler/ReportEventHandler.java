@@ -1,8 +1,9 @@
 package cat.udl.eps.softarch.demo.handler;
 
+import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
 import cat.udl.eps.softarch.demo.domain.Report;
 import cat.udl.eps.softarch.demo.domain.User;
-import cat.udl.eps.softarch.demo.repository.ReportRepository;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.security.access.AccessDeniedException;
@@ -14,12 +15,12 @@ import java.time.Instant;
 @Component
 @RepositoryEventHandler
 public class ReportEventHandler {
-    final ReportRepository reportRepository;
     final RateLimitService rateLimitService;
+    private final AuditLogService audit;
 
-    public ReportEventHandler(ReportRepository reportRepository, RateLimitService rateLimitService) {
-        this.reportRepository = reportRepository;
+    public ReportEventHandler(RateLimitService rateLimitService, AuditLogService audit) {
         this.rateLimitService = rateLimitService;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
@@ -41,6 +42,8 @@ public class ReportEventHandler {
                 && report.getResolvedAt() == null) {
             report.setResolvedBy(user);
             report.setResolvedAt(Instant.now());
+            audit.record(user, Action.REPORT_CLOSED, report,
+                    report.getStatus() == Report.Status.RESOLVED ? "Report resolved" : "Report dismissed");
         }
     }
 

@@ -6,12 +6,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.LongPredicate;
 
+import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
+import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
+import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -37,6 +42,7 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.NumberUtils;
 
@@ -61,7 +67,10 @@ public class WebSecurityConfig {
         TestAttemptRepository attempts,
         AnswerAttemptRepository answers,
         TestRepository tests,
+        QuestionRepository questions,
+        AnswerOptionRepository options,
         UserRepository users,
+        AuditLogService audit,
         SessionService sessionService,
         SessionTokenLogoutHandler sessionTokenLogoutHandler) throws Exception {
         String[] publicReads = {
@@ -84,14 +93,43 @@ public class WebSecurityConfig {
                 .isPresent();
         BiPredicate<Authentication, Long> foreignUser = (viewer, id) ->
                 !(viewer.getPrincipal() instanceof User user && id.equals(user.getId())) && users.existsById(id);
+        LongPredicate officialTest = id -> tests.findSnapshotById(id)
+                .filter(test -> test.getTestType() == Test.TestType.OFFICIAL)
+                .isPresent();
+        LongPredicate officialQuestion = id -> questions.findSnapshotById(id)
+                .filter(question -> question.getTestType() == Test.TestType.OFFICIAL)
+                .isPresent();
+        LongPredicate officialOption = id -> options.findSnapshotById(id)
+                .filter(option -> option.getTestType() == Test.TestType.OFFICIAL)
+                .isPresent();
+        RequestMatcher auditRoutes = new OrRequestMatcher(paths.matcher("/auditEntries"), paths.matcher("/auditEntries/**"));
+        RequestMatcher administrativeRoutes = new OrRequestMatcher(
+                requests(paths, HttpMethod.POST, "/test-validations", "/subjects", "/badges", "/leaderboards",
+                        "/notifications", "/administrator-role-changes"),
+                requests(paths, HttpMethod.PUT, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
+                requests(paths, HttpMethod.PATCH, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
+                requests(paths, HttpMethod.DELETE, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*",
+                        "/userBadges/*"),
+                officialResource(officialTest, writeRequests(paths, "/tests/{id}")),
+                officialResource(officialQuestion, writeRequests(paths, "/questions/{id}")),
+                officialResource(officialOption, writeRequests(paths, "/answerOptions/{id}")),
+                officialResource(officialTest, readRequests(paths, "/tests/{id}/publicationCheck")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/generalStatistics")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/subjectStatistics")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/studentParticipation")),
+                auditRoutes);
+        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, audit);
 
         http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
+            .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()
                 .requestMatchers("/password-changes/**").denyAll()
-                .requestMatchers(HttpMethod.POST, "/test-validations").hasRole("ADMIN")
+                .requestMatchers(administrativeRoutes).hasRole("ADMIN")
                 .requestMatchers("/test-validations", "/test-validations/**").denyAll()
+                .requestMatchers("/administrator-role-changes", "/administrator-role-changes/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/password-reset-requests", "/password-reset-validations", "/password-reset-confirmations").permitAll()
                 .requestMatchers("/password-reset-requests/**", "/password-reset-validations/**", "/password-reset-confirmations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/email-verification-requests", "/email-verifications").permitAll()
@@ -104,21 +142,17 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/subjects/*", "/tests/*", "/badges/*", "/leaderboards/*").permitAll() // Public area for visitors
                 .requestMatchers(HttpMethod.GET, publicReads).permitAll()
                 .requestMatchers(HttpMethod.HEAD, publicReads).permitAll()
-                .requestMatchers(readRequests(paths, "/testAttempts/search/generalStatistics")).hasRole("ADMIN")
-                .requestMatchers(readRequests(paths, "/testAttempts/search/subjectStatistics")).hasRole("ADMIN")
-                .requestMatchers(readRequests(paths, "/testAttempts/search/testStatistics")).hasRole("ADMIN")
-                .requestMatchers(readRequests(paths, "/testAttempts/search/studentParticipation")).hasRole("ADMIN")
                 .requestMatchers(readRequests(paths, "/testAttempts/search/myHistory"))
-                    .access(academicReadAccess(referenceId("user"), foreignUser, false))
+                    .access(resourceAccess(referenceId("user"), foreignUser, false))
                 .requestMatchers(readRequests(paths, "/testAttempts/search/findByUser"))
-                    .access(academicReadAccess(referenceId("user"), foreignUser, true))
+                    .access(resourceAccess(referenceId("user"), foreignUser, true))
                 // Check the reference before Data REST resolves it through the ownership-filtered repository.
                 .requestMatchers(readRequests(paths, "/answerAttempts/search/findByAttempt"))
-                    .access(academicReadAccess(referenceId("attempt"), foreignAttempt, true))
+                    .access(resourceAccess(referenceId("attempt"), foreignAttempt, true))
                 .requestMatchers(readRequests(paths, "/testAttempts/{id}/**"))
-                    .access(academicReadAccess(WebSecurityConfig::itemId, foreignAttempt, true))
+                    .access(resourceAccess(WebSecurityConfig::itemId, foreignAttempt, true))
                 .requestMatchers(readRequests(paths, "/answerAttempts/{id}/**"))
-                    .access(academicReadAccess(WebSecurityConfig::itemId, foreignAnswer, true))
+                    .access(resourceAccess(WebSecurityConfig::itemId, foreignAnswer, true))
                 .requestMatchers(HttpMethod.POST, "/*/*/*/**").denyAll()
                 .requestMatchers(HttpMethod.PUT, "/*/*/*/**").denyAll()
                 .requestMatchers(HttpMethod.PATCH, "/*/*/*/**").denyAll()
@@ -132,6 +166,7 @@ public class WebSecurityConfig {
             .csrf((csrf) -> csrf.disable())
             .sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .cors((cors) -> cors.configurationSource(corsConfigurationSource()))
+            .exceptionHandling(exceptions -> exceptions.accessDeniedHandler(auditDenials))
 
             // After CORS, so a 429 still carries CORS headers; before Basic auth, so blocked requests skip the password check.
             .addFilterBefore(new RateLimitFilter(rateLimitService), BasicAuthenticationFilter.class)
@@ -141,6 +176,7 @@ public class WebSecurityConfig {
             // Session tokens (US-AUT-06): "Authorization: Bearer <token>", issued by POST /sessions
             .addFilterBefore(new SessionTokenAuthenticationFilter(sessionService, loginFailureEntryPoint),
                     BasicAuthenticationFilter.class)
+            .addFilterBefore(auditDenials, SessionTokenAuthenticationFilter.class)
             // POST /logout deletes the session token and asks the browser to clear its cache
             .logout((logout) -> logout
                     .logoutRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/logout"))
@@ -155,9 +191,26 @@ public class WebSecurityConfig {
         return new RequestMatcher[]{paths.matcher(HttpMethod.GET, pattern), paths.matcher(HttpMethod.HEAD, pattern)};
     }
 
-    private static AuthorizationManager<RequestAuthorizationContext> academicReadAccess(
+    private static RequestMatcher[] writeRequests(PathPatternRequestMatcher.Builder paths, String pattern) {
+        return new RequestMatcher[]{paths.matcher(HttpMethod.PUT, pattern), paths.matcher(HttpMethod.PATCH, pattern),
+                paths.matcher(HttpMethod.DELETE, pattern)};
+    }
+
+    private static RequestMatcher requests(PathPatternRequestMatcher.Builder paths, HttpMethod method, String... patterns) {
+        return new OrRequestMatcher(Arrays.stream(patterns).map(pattern -> paths.matcher(method, pattern)).toList());
+    }
+
+    private static RequestMatcher officialResource(LongPredicate isOfficial, RequestMatcher... matchers) {
+        RequestMatcher routes = new OrRequestMatcher(matchers);
+        return request -> {
+            var match = routes.matcher(request);
+            return match.isMatch() && parseId(match.getVariables().get("id")).filter(isOfficial::test).isPresent();
+        };
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> resourceAccess(
             Function<RequestAuthorizationContext, Optional<Long>> requestedId,
-            BiPredicate<Authentication, Long> isForeign,
+            BiPredicate<Authentication, Long> isForbidden,
             boolean allowAdministrators) {
         return AuthorizationManagers.allOf(AuthenticatedAuthorizationManager.authenticated(), (authentication, context) -> {
             var viewer = authentication.get();
@@ -165,7 +218,7 @@ public class WebSecurityConfig {
                     .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
                 return new AuthorizationDecision(true);
             }
-            boolean forbidden = requestedId.apply(context).filter(id -> isForeign.test(viewer, id)).isPresent();
+            boolean forbidden = requestedId.apply(context).filter(id -> isForbidden.test(viewer, id)).isPresent();
             return new AuthorizationDecision(!forbidden);
         });
     }

@@ -8,6 +8,7 @@ import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
+import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 import java.util.Objects;
 import org.springframework.data.rest.core.annotation.*;
@@ -132,9 +133,13 @@ public class QuestionEventHandler {
         if (question.getTest() == null) {
             return; // Rejected by @NotNull validation
         }
-        if (!CurrentUser.isAdmin(user)
-                && (question.getTest().getTestType() == Test.TestType.OFFICIAL
-                    || !user.getUsername().equals(CurrentUser.usernameOf(question.getTest().getAuthor())))) {
+        if (CurrentUser.isAdmin(user)) {
+            return;
+        }
+        if (question.getTest().getTestType() == Test.TestType.OFFICIAL) {
+            throw new AdministrativeAccessDeniedException("Only the test author can manage its questions");
+        }
+        if (!user.getUsername().equals(CurrentUser.usernameOf(question.getTest().getAuthor()))) {
             throw new AccessDeniedException("Only the test author can manage its questions");
         }
     }

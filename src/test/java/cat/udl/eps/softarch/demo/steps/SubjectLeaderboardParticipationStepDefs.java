@@ -245,7 +245,11 @@ public class SubjectLeaderboardParticipationStepDefs {
         return students.get(alias).getUsername();
     }
 
-    @After("@US-EST-05 or @US-EST-06")
+    Subject fixtureSubject(String name) {
+        return fixtureSubjects.get(name);
+    }
+
+    @After("@US-EST-05 or @US-EST-06 or @US-ADM-18")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);

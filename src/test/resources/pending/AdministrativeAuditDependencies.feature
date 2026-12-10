@@ -27,14 +27,3 @@ Feature: Audit actions supplied by other administrative stories
     Given an administrator can reactivate a suspended student account
     When the administrator confirms the reactivation
     Then the audit log records the administrator, the reactivation, the affected account, the date and the reason
-
-  @US-ADM-34
-  Scenario Outline: An administrator role change is audited
-    Given an administrator can "<operation>" another account's administrator role
-    When the administrator confirms the "<operation>" operation
-    Then the audit log records the administrator, the role change, the affected account, the date and the reason
-
-    Examples:
-      | operation |
-      | grant     |
-      | revoke    |

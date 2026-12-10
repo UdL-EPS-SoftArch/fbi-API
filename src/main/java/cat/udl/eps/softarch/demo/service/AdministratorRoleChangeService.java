@@ -43,6 +43,9 @@ public class AdministratorRoleChangeService {
         if (target.getRole() == role) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The user already has the requested role");
         }
+        if (role == User.Role.ADMIN && target.isSuspended()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Reactivate the account before granting the administrator role");
+        }
 
         target.setRole(role);
         if (role == User.Role.ADMIN) {

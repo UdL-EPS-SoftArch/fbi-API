@@ -31,7 +31,7 @@ final class UserProfileWriteFilter extends OncePerRequestFilter {
             .matcher(HttpMethod.PATCH, "/users/{id}");
     private static final RequestMatcher PUT = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.PUT, "/users/{id}");
-    private static final Set<String> PROTECTED_FIELDS = Set.of("role", "scores", "history", "badges");
+    private static final Set<String> PROTECTED_FIELDS = Set.of("role", "suspended", "scores", "history", "badges");
     // A JSON string can encode each avatar character as a six-byte Unicode escape.
     private static final int MAX_REQUEST_BYTES = 6 * User.MAX_AVATAR_DATA_URI_LENGTH + 64 * 1024;
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -54,7 +54,7 @@ final class UserProfileWriteFilter extends OncePerRequestFilter {
             return;
         }
         if (hasProtectedFields(body)) {
-            writeError(response, HttpStatus.BAD_REQUEST, "Role, scores, history and badges cannot be edited");
+            writeError(response, HttpStatus.BAD_REQUEST, "Role, suspension status, scores, history and badges cannot be edited");
             return;
         }
         chain.doFilter(new ProfileRequest(request, body), response);

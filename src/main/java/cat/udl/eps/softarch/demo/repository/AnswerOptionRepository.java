@@ -23,11 +23,13 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
 
     String VISIBILITY_CLAUSE =
         "o.question.test.author.username = ?#{authentication.name} " +
-        "OR (o.question.test.status = 'PUBLISHED' AND o.question.test.isPublic = true) " +
+        "OR (o.question.test.status = 'PUBLISHED' AND o.question.test.isPublic = true " +
+        "    AND (o.question.test.testType <> 'CUSTOM' OR o.question.test.author.suspended = false)) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     String LINK_VISIBILITY_CLAUSE = VISIBILITY_CLAUSE +
-        " OR (o.question.test.testType = 'CUSTOM' AND o.question.test.status = 'PUBLISHED' AND ?#{isAuthenticated()} = true)";
+        " OR (o.question.test.testType = 'CUSTOM' AND o.question.test.status = 'PUBLISHED' " +
+        "     AND o.question.test.author.suspended = false AND ?#{isAuthenticated()} = true)";
 
     @Override
     @Query("SELECT o FROM AnswerOption o WHERE " + VISIBILITY_CLAUSE)

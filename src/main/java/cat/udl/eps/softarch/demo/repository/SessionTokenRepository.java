@@ -20,4 +20,8 @@ public interface SessionTokenRepository extends JpaRepository<SessionToken, Long
     @Modifying
     @Query("DELETE FROM SessionToken s WHERE s.tokenHash = :tokenHash")
     int deleteByTokenHash(@Param("tokenHash") String tokenHash);
+
+    @Modifying
+    @Query("DELETE FROM SessionToken s WHERE s.user.id = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
 }

@@ -37,6 +37,10 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
     private static final RequestMatcher REVOKE_BADGE = PATHS.matcher(HttpMethod.DELETE, "/userBadges/{id}");
     private static final RequestMatcher LEADERBOARD_RESOURCES = new OrRequestMatcher(
             PATHS.matcher("/leaderboards"), PATHS.matcher("/leaderboards/{id}"));
+    private static final RequestMatcher CORRECTION_COMMANDS = new OrRequestMatcher(
+            PATHS.matcher(HttpMethod.POST, "/leaderboard-corrections"),
+            PATHS.matcher(HttpMethod.POST, "/leaderboard-correction-applications"),
+            PATHS.matcher(HttpMethod.POST, "/leaderboard-correction-cancellations"));
     public static final String SUBMISSION_RETRY = QuestionTransactionFilter.class.getName() + ".submissionRetry";
     /** Set when the body of a test update says which visibility the author wants (US-EST-38). */
     public static final String VISIBILITY_CHOSEN = QuestionTransactionFilter.class.getName() + ".visibilityChosen";
@@ -71,7 +75,7 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 || REVOKE_BADGE.matches(request);
         return testWriteId(request) == null
                 && !questionWrite && !attemptUpdate && !reorder && !validation && !attemptCreate && !answerWrite
-                && !auditedWrite && !isLeaderboardWrite(request);
+                && !auditedWrite && !isLeaderboardWrite(request) && !CORRECTION_COMMANDS.matches(request);
     }
 
     @Override

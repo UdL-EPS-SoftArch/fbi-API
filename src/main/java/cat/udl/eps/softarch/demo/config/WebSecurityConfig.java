@@ -108,7 +108,8 @@ public class WebSecurityConfig {
         RequestMatcher administrativeRoutes = new OrRequestMatcher(
                 requests(paths, HttpMethod.POST, "/test-validations", "/subjects", "/badges", "/leaderboards",
                         "/notifications", "/administrator-role-changes", "/account-suspension-changes",
-                        "/leaderboard-period-closures"),
+                        "/leaderboard-period-closures", "/leaderboard-corrections",
+                        "/leaderboard-correction-applications", "/leaderboard-correction-cancellations"),
                 requests(paths, HttpMethod.PUT, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.PATCH, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.DELETE, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*",
@@ -135,6 +136,9 @@ public class WebSecurityConfig {
                 .requestMatchers("/administrator-role-changes", "/administrator-role-changes/**").denyAll()
                 .requestMatchers("/account-suspension-changes", "/account-suspension-changes/**").denyAll()
                 .requestMatchers("/leaderboard-period-closures", "/leaderboard-period-closures/**").denyAll()
+                .requestMatchers("/leaderboard-corrections", "/leaderboard-corrections/**",
+                        "/leaderboard-correction-applications", "/leaderboard-correction-applications/**",
+                        "/leaderboard-correction-cancellations", "/leaderboard-correction-cancellations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/password-reset-requests", "/password-reset-validations", "/password-reset-confirmations").permitAll()
                 .requestMatchers("/password-reset-requests/**", "/password-reset-validations/**", "/password-reset-confirmations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/email-verification-requests", "/email-verifications").permitAll()

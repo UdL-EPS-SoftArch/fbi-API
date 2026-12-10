@@ -1,10 +1,13 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
+import cat.udl.eps.softarch.demo.domain.LeaderboardCorrection;
 import cat.udl.eps.softarch.demo.domain.LeaderboardPeriod;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.LeaderboardCorrectionRepository;
 import cat.udl.eps.softarch.demo.repository.LeaderboardPeriodRepository;
 import cat.udl.eps.softarch.demo.repository.LeaderboardRepository;
+import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.http.HttpStatus;
@@ -17,12 +20,17 @@ import org.springframework.web.server.ResponseStatusException;
 public class LeaderboardPeriodService {
     private final LeaderboardPeriodRepository periods;
     private final LeaderboardRepository entries;
+    private final TestAttemptRepository attempts;
+    private final LeaderboardCorrectionRepository corrections;
     private final AuditLogService audit;
 
     public LeaderboardPeriodService(LeaderboardPeriodRepository periods, LeaderboardRepository entries,
+                                    TestAttemptRepository attempts, LeaderboardCorrectionRepository corrections,
                                     AuditLogService audit) {
         this.periods = periods;
         this.entries = entries;
+        this.attempts = attempts;
+        this.corrections = corrections;
         this.audit = audit;
     }
 
@@ -39,8 +47,15 @@ public class LeaderboardPeriodService {
         if (period.getEndsAt() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The leaderboard period is already closed");
         }
+        if (corrections.existsByPeriodIdAndState(periodId, LeaderboardCorrection.State.PREVIEWED)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A leaderboard correction is in progress");
+        }
 
         Instant boundary = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        period.getRankingAttemptIds().clear();
+        LeaderboardService.firstAttempts(attempts.listEligibleForRanking())
+                .forEach(attempt -> period.getRankingAttemptIds().add(attempt.getId()));
+        period.setRankingInputsRecorded(true);
         entries.archiveActiveEntries(period);
         period.setEndsAt(boundary);
         LeaderboardPeriod next = new LeaderboardPeriod();

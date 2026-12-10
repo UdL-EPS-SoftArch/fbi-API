@@ -43,6 +43,10 @@ public interface LeaderboardRepository extends CrudRepository<Leaderboard, Long>
     List<Leaderboard> listAllForRecalculation();
 
     @RestResource(exported = false)
+    @Query("SELECT l FROM Leaderboard l JOIN FETCH l.user LEFT JOIN FETCH l.subject WHERE l.period = :period")
+    List<Leaderboard> listArchivedEntries(@Param("period") LeaderboardPeriod period);
+
+    @RestResource(exported = false)
     @Modifying(flushAutomatically = true)
     @Query("UPDATE Leaderboard l SET l.period = :period, l.version = l.version + 1 WHERE l.period IS NULL")
     void archiveActiveEntries(@Param("period") LeaderboardPeriod period);

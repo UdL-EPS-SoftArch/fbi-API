@@ -78,7 +78,8 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
 
     /** Sum of the question scores of a test: its maximum score (2.4.3). */
     @RestResource(exported = false)
-    @Query("SELECT COALESCE(SUM(q.score), 0) FROM Question q WHERE q.test.id = :testId")
+    @Query("SELECT COALESCE(SUM(q.score), 0) FROM Question q WHERE q.test.id = :testId "
+            + "AND COALESCE(q.annulled, false) = false")
     Long sumScoresByTestId(@Param("testId") Long testId);
 
     /** Number of options and of correct options of each question of a test (publication checks, 2.4.4). */

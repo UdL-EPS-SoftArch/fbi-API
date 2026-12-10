@@ -84,6 +84,9 @@ public class AttemptReviewService {
         List<AttemptReview.Item> items = new ArrayList<>();
         for (int i = 0; i < snapshots.size(); i++) {
             AttemptQuestion snapshot = snapshots.get(i);
+            if (snapshot.isAnnulled()) {
+                continue;
+            }
             Long selectedId = selected.getOrDefault(snapshot.getQuestionId(), snapshot.getSelectedOptionId());
             Long correctId = snapshot.getCorrectOptionId();
             AttemptReview.Outcome outcome = selectedId == null ? AttemptReview.Outcome.UNANSWERED

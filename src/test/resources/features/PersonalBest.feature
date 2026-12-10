@@ -9,7 +9,7 @@ Feature: View my personal best and attempt count
     And There is a registered user with username "another" and password "password" and email "another@sample.app"
     And There is a subject named "Progress SQL"
     And there is a published official test "Official SQL exam" in subject "Progress SQL"
-    And there is a published custom test "SQL practice" in subject "Progress SQL"
+    And there is a published custom test "SQL practice" by "student" in subject "Progress SQL"
 
   Scenario: Only my submitted attempts are counted, with my best score per test
     Given the student "student" submitted "Official SQL exam" with scores 6, 9, 7

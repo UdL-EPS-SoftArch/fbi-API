@@ -1,8 +1,10 @@
 package cat.udl.eps.softarch.demo.repository;
 
 import cat.udl.eps.softarch.demo.domain.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
@@ -33,10 +35,15 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
   @Query("SELECT u FROM User u WHERE u.id = :id AND (" + DISCOVERABLE_CLAUSE + ")")
   Optional<User> findById(@Param("id") Long id);
 
-  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT u FROM User u WHERE u.username = :username")
   @RestResource(exported = false)
   Optional<User> findByUsernameForUpdate(@Param("username") String username);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM User u WHERE u.id = :id")
+  @RestResource(exported = false)
+  Optional<User> findByIdForUpdate(@Param("id") Long id);
 
   // Used for authentication (BasicUserDetailsService): must not be filtered
   @RestResource(exported = false)

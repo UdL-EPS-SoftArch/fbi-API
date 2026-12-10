@@ -233,6 +233,12 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     long countByUserAndTest(User user, Test test);
 
+    /** Whether the test has results that can count in a leaderboard (US-ADM-09). */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(a) > 0 FROM TestAttempt a " +
+           "WHERE a.test.id = :testId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'")
+    boolean hasRecordedResults(@Param("testId") Long testId);
+
     /** Values as stored in the database (never the entity merged with the request body). */
     interface AttemptSnapshot {
         String getOwnerUsername();

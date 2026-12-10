@@ -161,10 +161,11 @@ public class TestAttemptService {
         Test test = testRepository.lockForContentChange(preview.getTest().getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Test not found"));
         boolean author = test.getAuthor() != null && user.getUsername().equals(test.getAuthor().getUsername());
-        boolean canPreview = test.getTestType() == Test.TestType.OFFICIAL
-                ? user.getRole() == User.Role.ADMIN && (author || test.getStatus() == Test.Status.DRAFT)
-                : author;
-        if (!canPreview) {
+        boolean official = test.getTestType() == Test.TestType.OFFICIAL;
+        if (official && user.getRole() != User.Role.ADMIN) {
+            throw new AdministrativeAccessDeniedException("Only administrators can grade official test previews");
+        }
+        if (!author && !(official && test.getStatus() == Test.Status.DRAFT)) {
             throw new AccessDeniedException("Only the author or an administrator reviewing an official draft can grade a preview");
         }
         List<Question> questions = questionRepository.listByTestId(test.getId());

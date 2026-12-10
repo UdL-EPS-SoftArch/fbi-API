@@ -17,9 +17,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 
+import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 
@@ -30,13 +33,15 @@ public class TestEventHandler {
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
     final Validator validator;
+    private final AuditLogService audit;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
-                            TestContentService testContentService, Validator validator) {
+                            TestContentService testContentService, Validator validator, AuditLogService audit) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
         this.validator = validator;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
@@ -117,6 +122,32 @@ public class TestEventHandler {
             test.setValidatedAt(null);
         }
         setPublishedAt(test);
+        auditTransition(user, test, stored.getStatus());
+    }
+
+    private void auditTransition(User user, Test test, Test.Status previousStatus) {
+        if (!CurrentUser.isAdmin(user) || previousStatus == test.getStatus()) {
+            return;
+        }
+        if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
+            audit.record(user, Action.TEST_MODERATION_WITHDRAWN, test, test.getModerationReason());
+        } else if (test.getTestType() == Test.TestType.OFFICIAL) {
+            auditOfficialTransition(user, test, previousStatus);
+        }
+    }
+
+    private void auditOfficialTransition(User user, Test test, Test.Status previousStatus) {
+        if (test.getStatus() == Test.Status.PUBLISHED) {
+            audit.record(user, Action.TEST_PUBLISHED, test, "Official test published");
+            if (previousStatus == Test.Status.WITHDRAWN) {
+                audit.record(user, Action.RANKINGS_RECALCULATED, test, "Official test republished");
+            }
+        } else if (test.getStatus() == Test.Status.WITHDRAWN) {
+            audit.record(user, Action.TEST_WITHDRAWN, test, "Official test withdrawn");
+            if (previousStatus == Test.Status.PUBLISHED) {
+                audit.record(user, Action.RANKINGS_RECALCULATED, test, "Published official test withdrawn");
+            }
+        }
     }
 
     @HandleBeforeLinkSave
@@ -144,7 +175,7 @@ public class TestEventHandler {
 
     private void checkOfficialByAdmin(Test.TestType type, User user) {
         if (type == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
-            throw new AccessDeniedException("Only administrators can manage official tests");
+            throw new AdministrativeAccessDeniedException("Only administrators can manage official tests");
         }
     }
 
@@ -181,7 +212,7 @@ public class TestEventHandler {
 
     private void requireModerationReason(Test test, boolean admin) {
         if (!admin) {
-            throw new AccessDeniedException("Only administrators can withdraw a test for moderation");
+            throw new AdministrativeAccessDeniedException("Only administrators can withdraw a test for moderation");
         }
         String reason = test.getModerationReason();
         if (reason == null || reason.isBlank()) {

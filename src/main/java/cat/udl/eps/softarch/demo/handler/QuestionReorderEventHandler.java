@@ -6,6 +6,7 @@ import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,9 +37,13 @@ public class QuestionReorderEventHandler {
         Test test = tests.lockForContentChange(command.getTest().getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Test not found"));
         User user = CurrentUser.get();
-        if (!CurrentUser.isAdmin(user) && (test.getTestType() == Test.TestType.OFFICIAL
-                || !user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor())))) {
-            throw new AccessDeniedException("Only the test author can manage its questions");
+        if (!CurrentUser.isAdmin(user)) {
+            if (test.getTestType() == Test.TestType.OFFICIAL) {
+                throw new AdministrativeAccessDeniedException("Only the test author can manage its questions");
+            }
+            if (!user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
+                throw new AccessDeniedException("Only the test author can manage its questions");
+            }
         }
         List<Question> existing = questions.listByTestId(test.getId());
         List<Long> ids = command.getQuestionIds();

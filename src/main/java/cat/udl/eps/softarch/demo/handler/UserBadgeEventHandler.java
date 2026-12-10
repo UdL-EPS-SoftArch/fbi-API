@@ -1,8 +1,10 @@
 package cat.udl.eps.softarch.demo.handler;
 
+import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.domain.UserBadge;
 import cat.udl.eps.softarch.demo.repository.UserBadgeRepository;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
@@ -13,9 +15,11 @@ import org.springframework.stereotype.Component;
 @RepositoryEventHandler
 public class UserBadgeEventHandler {
     final UserBadgeRepository userBadgeRepository;
+    private final AuditLogService audit;
 
-    public UserBadgeEventHandler(UserBadgeRepository userBadgeRepository) {
+    public UserBadgeEventHandler(UserBadgeRepository userBadgeRepository, AuditLogService audit) {
         this.userBadgeRepository = userBadgeRepository;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
@@ -54,5 +58,10 @@ public class UserBadgeEventHandler {
         if (!CurrentUser.isAdmin(user)) {
             throw new AccessDeniedException("Only administrators can remove earned badges");
         }
+    }
+
+    @HandleAfterDelete
+    public void auditRevocation(UserBadge userBadge) {
+        audit.record(CurrentUser.get(), Action.BADGE_REVOKED, userBadge, "Earned badge revoked");
     }
 }

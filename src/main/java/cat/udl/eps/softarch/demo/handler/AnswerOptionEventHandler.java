@@ -6,6 +6,7 @@ import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.rest.core.annotation.*;
@@ -140,7 +141,7 @@ public class AnswerOptionEventHandler {
             return;
         }
         if (type == Test.TestType.OFFICIAL) {
-            throw new AccessDeniedException("Only administrators can manage official test answer options");
+            throw new AdministrativeAccessDeniedException("Only administrators can manage official test answer options");
         }
         if (!user.getUsername().equals(authorUsername)) {
             throw new AccessDeniedException("Only the test author can manage its answer options");

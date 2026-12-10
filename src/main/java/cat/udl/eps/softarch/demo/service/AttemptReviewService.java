@@ -103,7 +103,7 @@ public class AttemptReviewService {
         return new AttemptReview(attempt.getId(), attempt.getScore(), attempt.getMaxScore(),
                 new AttemptReview.Counts(value(attempt.getCorrectCount()), value(attempt.getIncorrectCount()),
                         value(attempt.getUnansweredCount())),
-                filter, items);
+                filter, items, attempt.isWithdrawn());
     }
 
     private AttemptReview.Option option(Long id, Map<Long, String> texts) {

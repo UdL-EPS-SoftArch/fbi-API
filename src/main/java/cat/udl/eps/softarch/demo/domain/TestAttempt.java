@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonSerialize;
 import lombok.EqualsAndHashCode;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -79,8 +80,16 @@ public class TestAttempt extends UriEntity<Long> {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer unansweredCount;
 
+    // The stored value is kept while the test is withdrawn, so that republication restores it
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @JsonSerialize(using = CountsForLeaderboardSerializer.class)
     private Boolean countsForLeaderboard = false;
+
+    /** The test is withdrawn: the results are kept, but they do not count (US-EST-37). */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public boolean isWithdrawn() {
+        return test != null && test.getStatus() == Test.Status.WITHDRAWN;
+    }
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public boolean isPractice() {

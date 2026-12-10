@@ -3,6 +3,8 @@ package cat.udl.eps.softarch.demo.handler;
 import java.time.Instant;
 import java.util.Objects;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.data.rest.core.annotation.HandleAfterSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
 import org.springframework.data.rest.core.annotation.HandleBeforeDelete;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 
+import cat.udl.eps.softarch.demo.config.QuestionTransactionFilter;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
@@ -34,31 +37,29 @@ public class TestEventHandler {
     final TestRepository testRepository;
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
-    final TestAttemptRepository testAttemptRepository;
     final Validator validator;
     final TestAttemptRepository testAttemptRepository;
     final ReportRepository reportRepository;
     final QuestionRepository questionRepository;
     final AnswerOptionRepository answerOptionRepository;
     final QuestionReorderRepository questionReorderRepository;
+    final HttpServletRequest request; // proxy of the current request
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
                             TestContentService testContentService, Validator validator,
                             TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
                             QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
-                            QuestionReorderRepository questionReorderRepository) {
-                            TestContentService testContentService, TestAttemptRepository testAttemptRepository,
-                            Validator validator) {
+                            QuestionReorderRepository questionReorderRepository, HttpServletRequest request) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
-        this.testAttemptRepository = testAttemptRepository;
         this.validator = validator;
         this.testAttemptRepository = testAttemptRepository;
         this.reportRepository = reportRepository;
         this.questionRepository = questionRepository;
         this.answerOptionRepository = answerOptionRepository;
         this.questionReorderRepository = questionReorderRepository;
+        this.request = request;
     }
 
     @HandleBeforeCreate
@@ -127,6 +128,7 @@ public class TestEventHandler {
         checkCustomTestStatus(test, stored, author, admin);
         checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
+        defaultToPublic(test, stored);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
         if (test.getStatus() == Test.Status.PUBLISHED) {
@@ -266,6 +268,15 @@ public class TestEventHandler {
         var errors = validator.validateObject(test);
         if (errors.hasErrors()) {
             throw new RepositoryConstraintViolationException(errors);
+        }
+    }
+
+    // Publishing a custom draft without choosing a visibility makes it public (US-EST-38)
+    private void defaultToPublic(Test test, TestRepository.TestSnapshot stored) {
+        if (test.getTestType() == Test.TestType.CUSTOM && stored.getStatus() == Test.Status.DRAFT
+                && test.getStatus() == Test.Status.PUBLISHED
+                && !Boolean.TRUE.equals(request.getAttribute(QuestionTransactionFilter.VISIBILITY_CHOSEN))) {
+            test.setIsPublic(true);
         }
     }
 

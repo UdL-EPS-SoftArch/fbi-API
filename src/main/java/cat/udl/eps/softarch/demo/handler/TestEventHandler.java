@@ -34,7 +34,6 @@ public class TestEventHandler {
     final TestRepository testRepository;
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
-    final TestAttemptRepository testAttemptRepository;
     final Validator validator;
     final TestAttemptRepository testAttemptRepository;
     final ReportRepository reportRepository;
@@ -47,12 +46,9 @@ public class TestEventHandler {
                             TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
                             QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
                             QuestionReorderRepository questionReorderRepository) {
-                            TestContentService testContentService, TestAttemptRepository testAttemptRepository,
-                            Validator validator) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
-        this.testAttemptRepository = testAttemptRepository;
         this.validator = validator;
         this.testAttemptRepository = testAttemptRepository;
         this.reportRepository = reportRepository;

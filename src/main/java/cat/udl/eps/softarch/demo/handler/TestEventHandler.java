@@ -94,8 +94,7 @@ public class TestEventHandler {
         setPublishedAt(test);
     }
 
-    private boolean reviewedContentChanged(Test test) {
-        Test stored = testRepository.findStoredContent(test.getId()).orElseThrow();
+    private boolean reviewedContentChanged(Test test, Test stored) {
         return !Objects.equals(stored.getTitle(), test.getTitle())
                 || !Objects.equals(stored.getDescription(), test.getDescription())
                 || !Objects.equals(stored.getYear(), test.getYear())
@@ -118,17 +117,27 @@ public class TestEventHandler {
         TestRepository.TestSnapshot stored = testRepository.findSnapshotById(test.getId())
                 .orElseThrow(() -> new AccessDeniedException("Test not found"));
 
+        checkOfficialByAdmin(stored.getTestType(), user);
+        checkOfficialByAdmin(test.getTestType(), user);
         boolean author = user.getUsername().equals(stored.getAuthorUsername());
         if (!admin) {
+            if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())
+                    && stored.getStatus() != Test.Status.WITHDRAWN) {
+                requireModerationReason(test, false);
+            }
             if (!author) {
                 throw new AccessDeniedException("Only the author can modify the test");
             }
-            checkOfficialByAdmin(stored.getTestType(), user);
             if (!user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
                 throw new AccessDeniedException("The author of a test cannot be changed");
             }
         }
-        checkOfficialByAdmin(test.getTestType(), user);
+        boolean officialChange = stored.getTestType() == Test.TestType.OFFICIAL
+                || test.getTestType() == Test.TestType.OFFICIAL;
+        if (stored.getTestType() == Test.TestType.OFFICIAL
+                && stored.getStatus() != Test.Status.DRAFT && test.getStatus() == Test.Status.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An official test cannot return to draft");
+        }
         checkCustomTestStatus(test, stored, author, admin);
         checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
@@ -144,12 +153,17 @@ public class TestEventHandler {
                 testContentService.checkVisibility(test);
             }
         }
-        if (test.getValidatedAt() != null && reviewedContentChanged(test)) {
+        boolean contentChanged = (officialChange || test.getValidatedAt() != null)
+                && reviewedContentChanged(test, testRepository.findStoredContent(test.getId()).orElseThrow());
+        if (test.getValidatedAt() != null && contentChanged) {
             test.setValidatedBy(null);
             test.setValidatedAt(null);
         }
         setPublishedAt(test);
         auditTransition(user, test, stored.getStatus());
+        if (officialChange && (contentChanged || !Objects.equals(stored.getIsPublic(), test.getIsPublic()))) {
+            audit.record(user, Action.TEST_UPDATED, test, "Official test details updated");
+        }
     }
 
     private void auditTransition(User user, Test test, Test.Status previousStatus) {
@@ -199,6 +213,9 @@ public class TestEventHandler {
         questionReorderRepository.deleteAllOfTest(test);
         answerOptionRepository.deleteAllOfTest(test);
         questionRepository.deleteAllOfTest(test);
+        if (test.getTestType() == Test.TestType.OFFICIAL) {
+            audit.record(user, Action.TEST_DELETED, test, "Official test deleted");
+        }
     }
 
     // Stored results and reports must survive (US-EST-09)

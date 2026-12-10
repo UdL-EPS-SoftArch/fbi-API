@@ -28,6 +28,9 @@ import org.hibernate.type.SqlTypes;
 @EqualsAndHashCode(callSuper = true)
 public class AuditEntry extends UriEntity<Long> {
     public enum Action {
+        SUBJECT_UPDATED,
+        TEST_UPDATED,
+        TEST_DELETED,
         TEST_PUBLISHED,
         TEST_WITHDRAWN,
         TEST_MODERATION_WITHDRAWN,

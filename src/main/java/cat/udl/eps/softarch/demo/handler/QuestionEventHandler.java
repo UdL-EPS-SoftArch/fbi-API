@@ -9,6 +9,7 @@ import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 import java.util.Objects;
 import org.springframework.data.rest.core.annotation.*;
@@ -28,11 +29,12 @@ public class QuestionEventHandler {
     final AnswerAttemptRepository answers;
     final ReportRepository reports;
     final JdbcTemplate jdbc;
+    private final AuditLogService audit;
 
     public QuestionEventHandler(QuestionRepository questionRepository, TestContentService testContentService,
                                 TestRepository testRepository, AnswerOptionRepository answerOptions,
                                 AnswerAttemptRepository answers, ReportRepository reports,
-                                JdbcTemplate jdbc) {
+                                JdbcTemplate jdbc, AuditLogService audit) {
         this.jdbc = jdbc;
         this.questionRepository = questionRepository;
         this.testContentService = testContentService;
@@ -40,6 +42,7 @@ public class QuestionEventHandler {
         this.answerOptions = answerOptions;
         this.answers = answers;
         this.reports = reports;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
@@ -83,6 +86,7 @@ public class QuestionEventHandler {
                 || stored.getQuestionType() != question.getQuestionType()
                 || !Objects.equals(stored.getScore(), question.getScore())) {
             testRepository.clearValidation(stored.getTestId());
+            audit.recordOfficialTestEdit(user, question.getTest(), "Question updated");
         }
     }
 
@@ -110,6 +114,7 @@ public class QuestionEventHandler {
     @HandleAfterCreate
     public void handleQuestionPostCreate(Question question) {
         recalculateMaxScore(question);
+        audit.recordOfficialTestEdit(CurrentUser.get(), question.getTest(), "Question added");
     }
 
     @HandleAfterSave
@@ -120,6 +125,7 @@ public class QuestionEventHandler {
     @HandleAfterDelete
     public void handleQuestionPostDelete(Question question) {
         recalculateMaxScore(question);
+        audit.recordOfficialTestEdit(CurrentUser.get(), question.getTest(), "Question deleted");
     }
 
     private void recalculateMaxScore(Question question) {

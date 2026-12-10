@@ -123,7 +123,8 @@ public class WebSecurityConfig {
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/studentParticipation")),
                 auditRoutes);
-        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, audit);
+        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes,
+                new SharedAdministrativeOperation(officialTest, officialQuestion), audit);
 
         http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
@@ -237,23 +238,24 @@ public class WebSecurityConfig {
     }
 
     private static Function<RequestAuthorizationContext, Optional<Long>> referenceId(String parameter) {
-        return context -> {
-            String reference = context.getRequest().getParameter(parameter);
-            if (reference == null) {
+        return context -> resourceReferenceId(context.getRequest().getParameter(parameter));
+    }
+
+    static Optional<Long> resourceReferenceId(String reference) {
+        if (reference == null) {
+            return Optional.empty();
+        }
+        try {
+            String path = URI.create(reference).getPath();
+            if (path == null) {
                 return Optional.empty();
             }
-            try {
-                String path = URI.create(reference).getPath();
-                if (path == null) {
-                    return Optional.empty();
-                }
-                // Data REST also resolves an entity reference from the last path segment of its URI.
-                String[] segments = path.split("/");
-                return segments.length < 2 ? Optional.empty() : parseId(segments[segments.length - 1]);
-            } catch (IllegalArgumentException ex) {
-                return Optional.empty();
-            }
-        };
+            // Data REST also resolves an entity reference from the last path segment of its URI.
+            String[] segments = path.split("/");
+            return segments.length < 2 ? Optional.empty() : parseId(segments[segments.length - 1]);
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
     }
 
     private static Optional<Long> parseId(String value) {

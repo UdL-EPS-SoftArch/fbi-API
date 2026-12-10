@@ -5,10 +5,11 @@ import java.util.List;
 /**
  * Question-by-question review of a submitted attempt (US-EST-44). Every question is marked
  * CORRECT, INCORRECT or UNANSWERED with the points obtained. The counts are those of the whole
- * attempt, even when the list is filtered by outcome.
+ * attempt, even when the list is filtered by outcome. withdrawn says that the test has been
+ * withdrawn, so the attempt does not count (US-EST-37).
  */
 public record AttemptReview(Long attemptId, Integer score, Integer maxScore, Counts counts, Outcome filter,
-                            List<Item> questions) {
+                            List<Item> questions, boolean withdrawn) {
 
     public enum Outcome {
         CORRECT, INCORRECT, UNANSWERED

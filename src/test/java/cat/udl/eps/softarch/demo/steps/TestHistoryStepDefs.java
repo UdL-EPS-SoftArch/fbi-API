@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -128,6 +129,43 @@ public class TestHistoryStepDefs {
                         {"status": "WITHDRAWN"}
                         """));
         steps.result.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WITHDRAWN"));
+    }
+
+    @Given("the official exam is published again")
+    public void republishExam() {
+        Test exam = tests.findStoredContent(officialExam.getId()).orElseThrow();
+        exam.setStatus(Test.Status.PUBLISHED);
+        tests.save(exam);
+    }
+
+    @Then("the attempt and its review are marked as withdrawn: {word}")
+    public void verifyWithdrawnLabel(String expected) throws Exception {
+        boolean withdrawn = Boolean.parseBoolean(expected);
+        loginAsStudent();
+        requestOwnHistory();
+        String attempt = resultLink(historyEntries(responseBody()).getJSONObject(0));
+        request(get(attempt));
+        steps.result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.withdrawn").value(withdrawn))
+                .andExpect(jsonPath("$.countsForLeaderboard").value(!withdrawn))
+                .andExpect(jsonPath("$.score").value(2));
+        request(get(attempt + "/review"));
+        steps.result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.withdrawn").value(withdrawn))
+                .andExpect(jsonPath("$.questions.length()").value(3));
+    }
+
+    @Then("the student cannot open or retake the official exam")
+    public void verifyExamUnavailable() throws Exception {
+        loginAsStudent();
+        request(get(officialExam.getUri()));
+        steps.result.andExpect(status().isNotFound());
+        long attemptsBefore = attempts.count();
+        request(post("/testAttempts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"test\": \"" + officialExam.getUri() + "\"}"));
+        // The withdrawn test is not visible to the student, so its URI cannot even be resolved
+        steps.result.andExpect(status().isBadRequest());
+        assertEquals(attemptsBefore, attempts.count());
     }
 
     @When("the student opens their test history")
@@ -231,7 +269,7 @@ public class TestHistoryStepDefs {
         }
     }
 
-    @After("@us-est-24 or @us-est-25")
+    @After("@us-est-24 or @us-est-25 or @US-EST-37")
     public void deleteFixtures() {
         attempts.deleteAllById(attemptIds);
         tests.deleteAllById(testIds);

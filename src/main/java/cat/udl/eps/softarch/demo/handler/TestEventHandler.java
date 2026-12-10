@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
@@ -29,13 +30,16 @@ public class TestEventHandler {
     final TestRepository testRepository;
     final LeaderboardService leaderboardService;
     final TestContentService testContentService;
+    final TestAttemptRepository testAttemptRepository;
     final Validator validator;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
-                            TestContentService testContentService, Validator validator) {
+                            TestContentService testContentService, TestAttemptRepository testAttemptRepository,
+                            Validator validator) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
+        this.testAttemptRepository = testAttemptRepository;
         this.validator = validator;
     }
 
@@ -103,6 +107,8 @@ public class TestEventHandler {
         }
         checkOfficialByAdmin(test, user);
         checkCustomTestStatus(test, stored, author, admin);
+        checkTypeChange(test, stored);
+        checkSubjectChange(test, stored);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
         if (test.getStatus() == Test.Status.PUBLISHED) {
@@ -146,6 +152,30 @@ public class TestEventHandler {
     private void checkOfficialByAdmin(Test test, User user) {
         if (test.getTestType() == Test.TestType.OFFICIAL && !CurrentUser.isAdmin(user)) {
             throw new AccessDeniedException("Only administrators can manage official tests");
+        }
+    }
+
+    // Otherwise an official test with results could be made custom to get around the subject rule
+    private void checkTypeChange(Test test, TestRepository.TestSnapshot stored) {
+        if (test.getTestType() != stored.getTestType() && testAttemptRepository.hasRecordedResults(test.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The type of a test cannot be changed once it has recorded results");
+        }
+    }
+
+    // The subject of an official test decides which leaderboard its results count in (US-ADM-09)
+    private void checkSubjectChange(Test test, TestRepository.TestSnapshot stored) {
+        if (test.getSubject() == null || test.getSubject().getId().equals(stored.getSubjectId())) {
+            return; // A missing subject is rejected by @NotNull validation
+        }
+        if (!test.getSubject().isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tests cannot be moved to an archived subject");
+        }
+        boolean official = stored.getTestType() == Test.TestType.OFFICIAL
+                || test.getTestType() == Test.TestType.OFFICIAL;
+        if (official && testAttemptRepository.hasRecordedResults(test.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The subject of an official test cannot be changed once it has recorded results");
         }
     }
 

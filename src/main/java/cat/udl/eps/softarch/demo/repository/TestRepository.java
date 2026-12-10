@@ -158,6 +158,7 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
 
         Test.TestType getTestType();
 
+        Long getSubjectId();
         Boolean getIsPublic();
         String getModerationReason();
     }
@@ -167,7 +168,7 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     @Query("SELECT u.username AS authorUsername, t.status AS status, t.testType AS testType, " +
-           "t.isPublic AS isPublic, t.moderationReason AS moderationReason " +
+           "t.isPublic AS isPublic, t.moderationReason AS moderationReason, t.subject.id AS subjectId " +
            "FROM Test t LEFT JOIN t.author u WHERE t.id = :id")
     Optional<TestSnapshot> findSnapshotById(@Param("id") Long id);
 

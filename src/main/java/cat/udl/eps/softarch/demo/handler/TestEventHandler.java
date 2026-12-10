@@ -139,6 +139,14 @@ public class TestEventHandler {
         if (!CurrentUser.isAdmin(user) && !user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()))) {
             throw new AccessDeniedException("Only the author can modify the test");
         }
+        // Deleting a test would destroy the results stored in other users' histories (US-EST-40):
+        // only a test nobody has attempted can be deleted, otherwise it can be made private instead
+        long attempts = testAttemptRepository.countByTestId(test.getId());
+        if (attempts > 0) {
+            // ResponseStatusException keeps the message (Spring Data REST hides the one of DataIntegrityViolationException)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The test has " + attempts + " attempt(s) and cannot be deleted, make it private instead");
+        }
     }
 
     // Publishing, withdrawing or republishing an official test changes who is eligible for the rankings

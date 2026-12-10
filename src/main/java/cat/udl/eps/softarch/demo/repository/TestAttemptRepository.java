@@ -233,7 +233,6 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     long countByUserAndTest(User user, Test test);
 
-<<<<<<< HEAD
     /*
      * Every stored attempt of a test, whatever its status (in progress, submitted or abandoned) or type:
      * deleting the test would destroy them (US-EST-40). Previews are never stored, so they are not counted.
@@ -242,13 +241,12 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     @Query("SELECT COUNT(a) FROM TestAttempt a WHERE a.test.id = :testId")
     long countByTestId(@Param("testId") Long testId);
-=======
+
     /** Whether the test has results that can count in a leaderboard (US-ADM-09). */
     @RestResource(exported = false)
     @Query("SELECT COUNT(a) > 0 FROM TestAttempt a " +
            "WHERE a.test.id = :testId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'")
     boolean hasRecordedResults(@Param("testId") Long testId);
->>>>>>> origin/dev
 
     /** Values as stored in the database (never the entity merged with the request body). */
     interface AttemptSnapshot {

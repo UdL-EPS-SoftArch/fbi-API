@@ -132,6 +132,15 @@ public class ExploreCatalogStepDefs {
         assertEquals(table.asMaps(), listed);
     }
 
+    @Then("Searching the catalog for {string} shows it as written by {string}")
+    public void searchingTheCatalogShowsTheAuthor(String title, String author) throws Exception {
+        openCatalog("/tests/search/catalog?projection=catalogTest&text=" + title.replace(" ", "%20"));
+        JsonNode listed = listedTests();
+        assertEquals(1, listed.size(), "tests found for " + title);
+        assertEquals(title, listed.get(0).path("title").asString());
+        assertEquals(author, listed.get(0).path("authorName").asString());
+    }
+
     @Then("The catalog has {int} tests in {int} pages")
     public void theCatalogHasTestsInPages(int total, int pages) throws Exception {
         JsonNode page = body().path("page");

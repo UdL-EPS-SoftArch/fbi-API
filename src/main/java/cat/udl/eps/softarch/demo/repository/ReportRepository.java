@@ -43,6 +43,10 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
     @Query("UPDATE Report r SET r.question = NULL WHERE r.question.id = :questionId")
     void detachQuestion(@Param("questionId") Long questionId);
 
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(r) > 0 FROM Report r LEFT JOIN r.question q WHERE r.test = :test OR q.test = :test")
+    boolean existsAboutTest(@Param("test") Test test);
+
     @Query("SELECT r FROM Report r WHERE r.status = :status AND (" + OWNERSHIP_CLAUSE + ")")
     Page<Report> findByStatus(@Param("status") Report.Status status, Pageable pageable);
 }

@@ -1,6 +1,10 @@
 package cat.udl.eps.softarch.demo.repository;
 
 import cat.udl.eps.softarch.demo.domain.QuestionReorder;
+import cat.udl.eps.softarch.demo.domain.Test;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
@@ -12,4 +16,9 @@ public interface QuestionReorderRepository extends CrudRepository<QuestionReorde
     @Override @RestResource(exported = false) Iterable<QuestionReorder> findAll();
     @Override @RestResource(exported = false) void deleteById(Long id);
     @Override @RestResource(exported = false) void delete(QuestionReorder entity);
+
+    @RestResource(exported = false)
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM QuestionReorder r WHERE r.test = :test")
+    void deleteAllOfTest(@Param("test") Test test);
 }

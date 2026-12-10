@@ -35,6 +35,8 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
             PATHS.matcher("/badges"), PATHS.matcher("/badges/{id}"), PATHS.matcher("/reports/{id}"));
     private static final RequestMatcher REVOKE_BADGE = PATHS.matcher(HttpMethod.DELETE, "/userBadges/{id}");
     public static final String SUBMISSION_RETRY = QuestionTransactionFilter.class.getName() + ".submissionRetry";
+    /** Set when the body of a test update says which visibility the author wants (US-EST-38). */
+    public static final String VISIBILITY_CHOSEN = QuestionTransactionFilter.class.getName() + ".visibilityChosen";
     private final PlatformTransactionManager transactionManager;
     private final TestAttemptRepository attempts;
     private final TestRepository tests;
@@ -61,7 +63,7 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 && (path.equals("/answerAttempts") || path.matches("/answerAttempts/[^/]+"));
         boolean auditedWrite = (WRITE_METHODS.contains(request.getMethod()) && AUDITED_BADGE_OR_REPORT.matches(request))
                 || REVOKE_BADGE.matches(request);
-        return testUpdateId(request) == null
+        return testWriteId(request) == null
                 && !questionWrite && !attemptUpdate && !reorder && !validation && !attemptCreate && !answerWrite
                 && !auditedWrite;
     }
@@ -72,10 +74,15 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
         TransactionStatus transaction = transactionManager.getTransaction(new DefaultTransactionDefinition());
         try {
             String path = request.getRequestURI().substring(request.getContextPath().length());
-            Long testId = testUpdateId(request);
+            Long testId = testWriteId(request);
             if (testId != null) {
-                // Serialize publication with question and answer-option changes before loading the test.
+                // Serialize publication and deletion with content and attempt changes before loading the test.
                 tests.lockForContentChange(testId);
+                if (!request.getMethod().equals("DELETE")) {
+                    byte[] body = request.getInputStream().readAllBytes();
+                    request.setAttribute(VISIBILITY_CHOSEN, choosesVisibility(body));
+                    request = withBody(request, body);
+                }
             }
             if (Set.of("PUT", "PATCH").contains(request.getMethod()) && path.matches("/testAttempts/[0-9]+")) {
                 long id = Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
@@ -91,22 +98,7 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                     } catch (RuntimeException ignored) {
                         // Let Spring Data REST report malformed request bodies.
                     }
-                    request = new HttpServletRequestWrapper(request) {
-                        @Override
-                        public ServletInputStream getInputStream() {
-                            ByteArrayInputStream input = new ByteArrayInputStream(body);
-                            return new ServletInputStream() {
-                                @Override public int read() { return input.read(); }
-                                @Override public boolean isFinished() { return input.available() == 0; }
-                                @Override public boolean isReady() { return true; }
-                                @Override public void setReadListener(ReadListener listener) { }
-                            };
-                        }
-                        @Override
-                        public BufferedReader getReader() {
-                            return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
-                        }
-                    };
+                    request = withBody(request, body);
                 }
             }
             chain.doFilter(request, response);
@@ -123,8 +115,41 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
         }
     }
 
-    private Long testUpdateId(HttpServletRequest request) {
-        if (!Set.of("PUT", "PATCH").contains(request.getMethod())) {
+    // Accepts both a JSON object (PUT, merge patch) and a list of JSON Patch operations
+    private boolean choosesVisibility(byte[] body) {
+        try {
+            var json = mapper.readTree(body);
+            if (json.isArray()) {
+                return json.valueStream().anyMatch(operation -> "/isPublic".equals(operation.path("path").asString("")));
+            }
+            return json.hasNonNull("isPublic");
+        } catch (RuntimeException ignored) {
+            return false; // Spring Data REST reports malformed request bodies.
+        }
+    }
+
+    // The body has been read here, so it has to be offered again to the rest of the chain
+    private HttpServletRequest withBody(HttpServletRequest request, byte[] body) {
+        return new HttpServletRequestWrapper(request) {
+            @Override
+            public ServletInputStream getInputStream() {
+                ByteArrayInputStream input = new ByteArrayInputStream(body);
+                return new ServletInputStream() {
+                    @Override public int read() { return input.read(); }
+                    @Override public boolean isFinished() { return input.available() == 0; }
+                    @Override public boolean isReady() { return true; }
+                    @Override public void setReadListener(ReadListener listener) { }
+                };
+            }
+            @Override
+            public BufferedReader getReader() {
+                return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+            }
+        };
+    }
+
+    private Long testWriteId(HttpServletRequest request) {
+        if (!Set.of("PUT", "PATCH", "DELETE").contains(request.getMethod())) {
             return null;
         }
         String id = TEST_ITEM.matcher(request).getVariables().get("id");

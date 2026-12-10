@@ -114,6 +114,10 @@ public class WebSecurityConfig {
                 officialResource(officialQuestion, writeRequests(paths, "/questions/{id}")),
                 officialResource(officialOption, writeRequests(paths, "/answerOptions/{id}")),
                 officialResource(officialTest, readRequests(paths, "/tests/{id}/publicationCheck")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/generalStatistics")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/subjectStatistics")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),
+                new OrRequestMatcher(readRequests(paths, "/testAttempts/search/studentParticipation")),
                 auditRoutes);
         var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, audit);
 

@@ -56,7 +56,7 @@ final class AdministrativeDenialAuditFilter extends OncePerRequestFilter impleme
         try {
             String path = request.getRequestURI().substring(request.getContextPath().length());
             if (request.getAttribute(ROLE_DENIAL) == null && !administrativeRoutes.matches(request)
-                    && !(status == HttpServletResponse.SC_UNAUTHORIZED && sharedOperation.matches(request, path))) {
+                    && !(status == HttpServletResponse.SC_UNAUTHORIZED && sharedOperation.matches(request))) {
                 return;
             }
             var authentication = SecurityContextHolder.getContext().getAuthentication();

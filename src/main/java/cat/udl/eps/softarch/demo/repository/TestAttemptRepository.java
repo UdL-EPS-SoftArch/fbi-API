@@ -227,6 +227,37 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
                                                   @Param("orderBy") String orderBy,
                                                   @Param("direction") String direction);
 
+    /**
+     * Personal best and submitted attempts per test of the authenticated user (US-EST-35), optionally for one
+     * test. The leaderboard score is that of the first attempt the leaderboard uses (see LeaderboardService).
+     */
+    @RestResource(path = "myProgress", rel = "myProgress")
+    @PreAuthorize("isAuthenticated()")
+    @Query("""
+        SELECT new cat.udl.eps.softarch.demo.repository.MyProgress(
+            CAST(json_arrayagg(json_object('testId': p.testId, 'title': p.title, 'testType': p.testType,
+                'attempts': p.attempts, 'best': p.best, 'leaderboard': p.leaderboard)) AS String))
+        FROM (
+            SELECT t.id AS testId, t.title AS title, CAST(t.testType AS String) AS testType,
+                   COUNT(a.id) AS attempts, MAX(a.score) AS best,
+                   (SELECT first.score FROM TestAttempt first
+                    WHERE first.test.id = t.id AND first.user.username = ?#{authentication.name}
+                      AND first.countsForLeaderboard = true AND first.status = 'SUBMITTED'
+                      AND first.attemptType = 'REGULAR' AND first.test.status = 'PUBLISHED'
+                      AND first.test.isPublic = true
+                      AND NOT EXISTS (SELECT period FROM LeaderboardPeriod period
+                                      WHERE period.endsAt IS NULL AND period.startsAt IS NOT NULL
+                                        AND (first.submittedAt IS NULL OR first.submittedAt < period.startsAt))
+                    ORDER BY first.submittedAt, first.id
+                    FETCH FIRST 1 ROW ONLY) AS leaderboard
+            FROM TestAttempt a JOIN a.test t
+            WHERE a.user.username = ?#{authentication.name} AND a.status = 'SUBMITTED'
+                AND (:test IS NULL OR t = :test)
+            GROUP BY t.id, t.title, t.testType
+        ) p
+        """)
+    MyProgress findMyProgress(@Param("test") Test test);
+
     @Query("SELECT a FROM TestAttempt a WHERE a.test = :test AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByTest(@Param("test") Test test, Pageable pageable);
 

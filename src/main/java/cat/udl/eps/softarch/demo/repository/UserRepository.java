@@ -19,11 +19,9 @@ import java.util.Optional;
 @RepositoryRestResource
 public interface UserRepository extends CrudRepository<User, Long>, PagingAndSortingRepository<User, Long> {
 
-  // Administrator accounts are not publicly discoverable: listings only show them to
-  // themselves and to other administrators. Private profile fields are hidden on
-  // serialization (see PrivateProfileFieldSerializer).
+  // Administrators can still look up suspended accounts for moderation.
   String DISCOVERABLE_CLAUSE =
-      "u.role <> 'ADMIN' " +
+      "(u.role <> 'ADMIN' AND u.suspended = false) " +
       "OR u.username = ?#{authentication.name} " +
       "OR ?#{hasRole('ADMIN')} = true";
 
@@ -61,7 +59,7 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
           CASE WHEN COALESCE(u.profilePublic, true) = true AND u.showFullName = true THEN u.fullName ELSE null END,
           CASE WHEN COALESCE(u.profilePublic, true) = true AND u.showEmail = true THEN u.email ELSE null END)
       FROM User u
-      WHERE u.username = :username AND u.role = 'STUDENT'
+      WHERE u.username = :username AND u.role = 'STUDENT' AND u.suspended = false
       """)
   Optional<PublicProfile> findPublicProfile(@Param("username") String username);
 

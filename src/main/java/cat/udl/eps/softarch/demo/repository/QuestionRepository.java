@@ -23,11 +23,13 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
     // Questions are visible to the test author, admins, and when the test is published and public
     String VISIBILITY_CLAUSE =
         "q.test.author.username = ?#{authentication.name} " +
-        "OR (q.test.status = 'PUBLISHED' AND q.test.isPublic = true) " +
+        "OR (q.test.status = 'PUBLISHED' AND q.test.isPublic = true " +
+        "    AND (q.test.testType <> 'CUSTOM' OR q.test.author.suspended = false)) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     String LINK_VISIBILITY_CLAUSE = VISIBILITY_CLAUSE +
-        " OR (q.test.testType = 'CUSTOM' AND q.test.status = 'PUBLISHED' AND ?#{isAuthenticated()} = true)";
+        " OR (q.test.testType = 'CUSTOM' AND q.test.status = 'PUBLISHED' " +
+        "     AND q.test.author.suspended = false AND ?#{isAuthenticated()} = true)";
 
     @Override
     @Query("SELECT q FROM Question q WHERE " + VISIBILITY_CLAUSE)

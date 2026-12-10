@@ -24,9 +24,12 @@ import java.util.Optional;
 @RepositoryRestResource
 public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSortingRepository<Test, Long> {
 
+    String DISCOVERABLE_AUTHOR_CLAUSE =
+        "(t.testType <> 'CUSTOM' OR NOT EXISTS (SELECT u.id FROM User u WHERE u = t.author AND u.suspended = true))";
+
     String VISIBILITY_CLAUSE =
         "author.username = ?#{authentication.name} " +
-        "OR (t.status = 'PUBLISHED' AND t.isPublic = true) " +
+        "OR (t.status = 'PUBLISHED' AND t.isPublic = true AND " + DISCOVERABLE_AUTHOR_CLAUSE + ") " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override
@@ -37,7 +40,7 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     // user who opens it by id, but it is never listed (only findById uses this extra condition)
     @Override
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE t.id = :id AND (" + VISIBILITY_CLAUSE +
-           " OR (t.status = 'PUBLISHED' AND ?#{isAuthenticated()} = true))")
+           " OR (t.status = 'PUBLISHED' AND ?#{isAuthenticated()} = true AND " + DISCOVERABLE_AUTHOR_CLAUSE + "))")
     Optional<Test> findById(@Param("id") Long id);
 
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE t.author = :user AND (" + VISIBILITY_CLAUSE + ")")
@@ -54,7 +57,8 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @RestResource(exported = false)
     @Query("""
         SELECT t FROM Test t
-        WHERE t.author.id = :userId AND t.testType = 'CUSTOM' AND t.status = 'PUBLISHED' AND t.isPublic = true
+        WHERE t.author.id = :userId AND t.author.suspended = false
+          AND t.testType = 'CUSTOM' AND t.status = 'PUBLISHED' AND t.isPublic = true
         ORDER BY t.publishedAt DESC, t.id DESC
         """)
     List<Test> findPublicCustomTestsForProfile(@Param("userId") Long userId);
@@ -62,7 +66,8 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE t.subject = :subject AND (" + VISIBILITY_CLAUSE + ")")
     Page<Test> findBySubject(@Param("subject") Subject subject, Pageable pageable);
 
-    @Query("SELECT t FROM Test t WHERE t.subject = :subject AND t.status = 'PUBLISHED' AND t.isPublic = true")
+    @Query("SELECT t FROM Test t WHERE t.subject = :subject AND t.status = 'PUBLISHED' AND t.isPublic = true AND "
+           + DISCOVERABLE_AUTHOR_CLAUSE)
     Page<Test> findPublicPublishedBySubject(@Param("subject") Subject subject, Pageable pageable);
 
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE LOWER(t.title) LIKE LOWER(CONCAT('%', :text, '%')) AND (" + VISIBILITY_CLAUSE + ")")
@@ -75,6 +80,7 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
      */
     String CATALOG_FILTERS =
         "t.status = 'PUBLISHED' AND t.isPublic = true " +
+        "AND " + DISCOVERABLE_AUTHOR_CLAUSE + " " +
         "AND t.searchTitle LIKE CONCAT('%', :#{T(cat.udl.eps.softarch.demo.domain.SearchText).normalize(#text)}, '%') " +
         "AND (:subject IS NULL OR t.subject = :subject) " +
         "AND (:type IS NULL OR t.testType = :type) " +
@@ -136,6 +142,7 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @RestResource(path = "featured", rel = "featured")
     @Query("SELECT t FROM TestAttempt a JOIN a.test t " +
            "WHERE t.status = 'PUBLISHED' AND t.isPublic = true " +
+           "AND " + DISCOVERABLE_AUTHOR_CLAUSE + " " +
            "AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
            "AND a.submittedAt >= ?#{T(java.time.Instant).now().minus(30, T(java.time.temporal.ChronoUnit).DAYS)} " +
            "AND a.submittedAt <= ?#{T(java.time.Instant).now()} " +

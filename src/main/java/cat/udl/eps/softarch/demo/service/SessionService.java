@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.service;
 import cat.udl.eps.softarch.demo.domain.SessionToken;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.SessionTokenRepository;
+import cat.udl.eps.softarch.demo.repository.UserRepository;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.stereotype.Service;
@@ -24,11 +25,13 @@ import java.util.HexFormat;
 @Service
 public class SessionService {
     private final SessionTokenRepository sessions;
+    private final UserRepository users;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    public SessionService(SessionTokenRepository sessions, Clock clock) {
+    public SessionService(SessionTokenRepository sessions, UserRepository users, Clock clock) {
         this.sessions = sessions;
+        this.users = users;
         this.clock = clock;
     }
 
@@ -37,10 +40,13 @@ public class SessionService {
 
     @Transactional
     public IssuedSession issue(User user) {
+        // Serialize token issuance with suspension so a new token cannot escape revocation.
+        User current = users.findByIdForUpdate(user.getId()).orElseThrow(SessionExpiredException::new);
+        checkAccount(current);
         byte[] value = new byte[32];
         random.nextBytes(value);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(value);
-        SessionToken session = sessions.save(new SessionToken(hash(token), user, clock.instant()));
+        SessionToken session = sessions.save(new SessionToken(hash(token), current, clock.instant()));
         return new IssuedSession(token, session.getExpiresAt());
     }
 
@@ -56,13 +62,17 @@ public class SessionService {
             throw new SessionExpiredException();
         }
         User user = session.getUser();
+        checkAccount(user);
+        return user;
+    }
+
+    private static void checkAccount(User user) {
         if (!user.isAccountNonLocked()) {
             throw new LockedException("ACCOUNT_SUSPENDED");
         }
         if (!user.isEnabled()) {
             throw new DisabledException("EMAIL_NOT_VERIFIED");
         }
-        return user;
     }
 
     /** Logging out: the token stops working immediately. Unknown tokens are ignored. */

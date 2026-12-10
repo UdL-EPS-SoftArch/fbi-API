@@ -82,6 +82,11 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
     @RestResource(exported = false)
     long countByTestId(Long testId);
 
+    @RestResource(exported = false)
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM Question q WHERE q.test = :test")
+    void deleteAllOfTest(@Param("test") Test test);
+
     interface QuestionOptionStats {
         Long getQuestionId();
         Long getOptionCount();
@@ -99,10 +104,4 @@ public interface QuestionRepository extends CrudRepository<Question, Long>, Pagi
     @RestResource(exported = false)
     @Query("SELECT q FROM Question q WHERE q.test.id = :testId ORDER BY q.orderIndex, q.id")
     List<Question> listByTestId(@Param("testId") Long testId);
-
-    /** Removes the questions of a test that is being deleted (US-EST-40); internal use only. */
-    @RestResource(exported = false)
-    @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM Question q WHERE q.test.id = :testId")
-    void deleteForTest(@Param("testId") Long testId);
 }

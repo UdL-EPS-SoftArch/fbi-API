@@ -6,7 +6,7 @@ import org.springframework.data.rest.core.config.Projection;
 
 /**
  * A test as listed in the public catalog (US-COM-03): title, subject name, type, number of
- * questions and year. Use it with ?projection=catalogTest; the self link of each test leads
+ * questions, year and, for custom tests, the author's public name (US-EST-13). Use it with ?projection=catalogTest; the self link of each test leads
  * to its public detail page (US-COM-05).
  */
 @Projection(name = "catalogTest", types = Test.class)
@@ -21,6 +21,10 @@ public interface CatalogTestProjection {
 
     @Value("#{@questionRepository.countByTestId(target.id)}")
     long getQuestionCount();
+
+    /** Public name (username) of the author; only shown for custom tests. */
+    @Value("#{target.testType.name() == 'CUSTOM' && target.author != null ? target.author.username : null}")
+    String getAuthorName();
 
     interface SubjectExcerpt {
         String getName();

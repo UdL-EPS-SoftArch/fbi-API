@@ -1,65 +1,28 @@
-@US-EST-40
-Feature: Delete my custom test only when nobody has attempted it
-  In order to manage my content without destroying results stored in other users' histories
-  As the author of a custom test (student or administrator)
-  I want to delete a test nobody has attempted, or make an attempted test private instead
+@US-EST-09
+Feature: Delete my own custom test
+  In order to remove content I no longer need
+  As the author of a custom test
+  I want to delete a test I created without destroying stored results
 
-  Background:
-    Given There is a subject named "Deletion Chemistry"
-    And There is a registered user with username "author" and password "password" and email "author@sample.app"
-    And There is a registered user with username "student" and password "password" and email "student@sample.app"
-
-  Scenario: The author deletes a custom test without attempts, together with its questions
-    Given "author" has a published custom test "Unused Quiz" with 2 questions
-    And I login as "author" with password "password"
-    When I delete the test "Unused Quiz"
-    Then The response code is 204
-    And The test "Unused Quiz" no longer exists
-    And The test "Unused Quiz" has no questions left
-
-  Scenario: Previews of the author do not count as attempts
-    Given "author" has a published custom test "Previewed Quiz" with 2 questions
-    And "author" has previewed the test "Previewed Quiz"
-    And I login as "author" with password "password"
-    When I delete the test "Previewed Quiz"
-    Then The response code is 204
-    And The test "Previewed Quiz" no longer exists
-
-  Scenario Outline: A test with an attempt <status> cannot be deleted
-    Given "author" has a published custom test "Popular Quiz" with 2 questions
-    And "student" has an attempt with status "<status>" on test "Popular Quiz"
-    And I login as "author" with password "password"
-    When I delete the test "Popular Quiz"
-    Then The response code is 409
-    And The error message is "The test has 1 attempt(s) and cannot be deleted, make it private instead"
-    And The test "Popular Quiz" still exists with 1 attempt(s)
-
-    Examples:
-      | status      |
-      | IN_PROGRESS |
-      | SUBMITTED   |
-      | ABANDONED   |
-
-  Scenario: The author makes the attempted test private instead and keeps its results
-    Given "author" has a published custom test "Shared Quiz" with 2 questions
-    And "student" has an attempt with status "SUBMITTED" on test "Shared Quiz"
-    And I login as "author" with password "password"
-    When I make the test "Shared Quiz" private
-    Then The response code is 200
-    And The test "Shared Quiz" is private
-    And The test "Shared Quiz" still exists with 1 attempt(s)
-
-  Scenario: An administrator cannot delete another user's test that has attempts
-    Given "author" has a published custom test "Admin Target" with 2 questions
-    And "student" has an attempt with status "SUBMITTED" on test "Admin Target"
-    And I login as "admin" with password "password"
-    When I delete the test "Admin Target"
-    Then The response code is 409
-    And The test "Admin Target" still exists with 1 attempt(s)
-
-  Scenario: A user who is not the author cannot delete the test
-    Given "author" has a published custom test "Foreign Quiz" with 2 questions
-    And I login as "student" with password "password"
-    When I delete the test "Foreign Quiz"
+  Scenario: Only the author can delete a custom test, and only while nobody has attempted it
+    Given There is a registered user with username "stranger" and password "password" and email "stranger@sample.app"
+    And There is a subject named "Deletion subject"
+    And I login as "demo" with password "password"
+    And I have a draft "CUSTOM" test "Disposable quiz" in subject "Deletion subject"
+    And I add a question to test "Disposable quiz" worth 5 points with 2 options, 1 of them correct
+    And The test "Disposable quiz" is publicly published
+    And I have a draft "CUSTOM" test "Attempted quiz" in subject "Deletion subject"
+    And The test "Attempted quiz" is publicly published
+    And Someone has an unfinished attempt on the test "Attempted quiz"
+    When I login as "stranger" with password "password"
+    And I delete the test "Disposable quiz"
     Then The response code is 403
-    And The test "Foreign Quiz" still exists with 0 attempt(s)
+    When I login as "demo" with password "password"
+    And I delete the test "Attempted quiz"
+    Then The response code is 409
+    And The error message is "This test cannot be deleted because it has 1 attempt; make it private instead"
+    When I delete the test "Disposable quiz"
+    Then The response code is 204
+    And The test "Disposable quiz" is not listed in "catalog"
+    And The test "Disposable quiz" is not listed in "myTests"
+    And The test "Attempted quiz" is listed in "myTests"

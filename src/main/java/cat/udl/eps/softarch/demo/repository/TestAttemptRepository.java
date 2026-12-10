@@ -233,15 +233,9 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     long countByUserAndTest(User user, Test test);
 
-    /*
-     * Every stored attempt of a test, whatever its status (in progress, submitted or abandoned) or type:
-     * deleting the test would destroy them (US-EST-40). Previews are never stored, so they are not counted.
-     * Not filtered by ownership: internal use only (TestEventHandler).
-     */
+    /** Attempts of any user, type and status: a test with at least one cannot be deleted (US-EST-09). */
     @RestResource(exported = false)
-    @Query("SELECT COUNT(a) FROM TestAttempt a WHERE a.test.id = :testId")
-    long countByTestId(@Param("testId") Long testId);
-
+    long countByTest(Test test);
     /** Whether the test has results that can count in a leaderboard (US-ADM-09). */
     @RestResource(exported = false)
     @Query("SELECT COUNT(a) > 0 FROM TestAttempt a " +

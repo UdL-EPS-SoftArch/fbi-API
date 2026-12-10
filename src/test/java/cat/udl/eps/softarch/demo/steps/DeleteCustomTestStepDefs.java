@@ -2,7 +2,6 @@ package cat.udl.eps.softarch.demo.steps;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
@@ -128,14 +127,7 @@ public class DeleteCustomTestStepDefs {
         testAttemptRepository.save(attempt);
     }
 
-    @When("I delete the test {string}")
-    public void iDeleteTheTest(String title) throws Throwable {
-        // Without an Accept header Spring Data REST answers 204 No Content (with it, 200 and the deleted body)
-        stepDefs.result = stepDefs.mockMvc.perform(
-                        delete("/tests/{id}", testId(title))
-                                .with(AuthenticationStepDefs.authenticate()))
-                .andDo(print());
-    }
+    // "I delete the test {string}" is defined in DeleteTestStepDefs (US-EST-09)
 
     @When("I make the test {string} private")
     public void iMakeTheTestPrivate(String title) throws Throwable {

@@ -147,6 +147,8 @@ public class TestEventHandler {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The test has " + attempts + " attempt(s) and cannot be deleted, make it private instead");
         }
+        // Nobody has attempted it: its questions, options, reorders and reports go with it
+        testContentService.deleteContent(test.getId());
     }
 
     // Publishing, withdrawing or republishing an official test changes who is eligible for the rankings

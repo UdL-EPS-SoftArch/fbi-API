@@ -130,9 +130,9 @@ public class DeleteCustomTestStepDefs {
 
     @When("I delete the test {string}")
     public void iDeleteTheTest(String title) throws Throwable {
+        // Without an Accept header Spring Data REST answers 204 No Content (with it, 200 and the deleted body)
         stepDefs.result = stepDefs.mockMvc.perform(
                         delete("/tests/{id}", testId(title))
-                                .accept(MediaType.APPLICATION_JSON)
                                 .with(AuthenticationStepDefs.authenticate()))
                 .andDo(print());
     }

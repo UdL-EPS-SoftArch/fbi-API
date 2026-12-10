@@ -3,10 +3,14 @@ package cat.udl.eps.softarch.demo.service;
 import cat.udl.eps.softarch.demo.domain.AnswerOption;
 import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Test;
+import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
+import cat.udl.eps.softarch.demo.repository.QuestionReorderRepository;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
+import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -23,13 +27,36 @@ public class TestContentService {
 
     private final TestRepository testRepository;
     private final QuestionRepository questionRepository;
+    private final AnswerOptionRepository answerOptionRepository;
+    private final QuestionReorderRepository questionReorderRepository;
+    private final ReportRepository reportRepository;
     private final int minQuestions;
 
     public TestContentService(TestRepository testRepository, QuestionRepository questionRepository,
+                              AnswerOptionRepository answerOptionRepository,
+                              QuestionReorderRepository questionReorderRepository,
+                              ReportRepository reportRepository,
                               @Value("${app.tests.publication.min-questions:5}") int minQuestions) {
         this.testRepository = testRepository;
         this.questionRepository = questionRepository;
+        this.answerOptionRepository = answerOptionRepository;
+        this.questionReorderRepository = questionReorderRepository;
+        this.reportRepository = reportRepository;
         this.minQuestions = minQuestions;
+    }
+
+    /*
+     * Removes everything that belongs to a test before the test itself is deleted (US-EST-40), so the
+     * database accepts the deletion. Only called for a test without attempts: nothing stored by other
+     * users is lost. Runs in the transaction of the DELETE request (QuestionTransactionFilter), so the
+     * content and the test are removed together or not at all.
+     */
+    @Transactional
+    public void deleteContent(Long testId) {
+        reportRepository.deleteForTest(testId);
+        questionReorderRepository.deleteForTest(testId);
+        answerOptionRepository.deleteForTest(testId);
+        questionRepository.deleteForTest(testId);
     }
 
     /** TEST.max_score is the sum of the scores of its questions; called whenever they change. */

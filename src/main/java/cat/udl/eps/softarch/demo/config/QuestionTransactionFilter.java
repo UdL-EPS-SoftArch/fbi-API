@@ -112,7 +112,9 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
     }
 
     private Long testUpdateId(HttpServletRequest request, String path) {
-        if (!Set.of("PUT", "PATCH").contains(request.getMethod()) || !path.matches("/tests/[0-9]+")) {
+        // DELETE too (US-EST-40): the attempt check, the removal of the content and of the test itself
+        // run in one transaction, with the test locked so no attempt can start in between
+        if (!Set.of("PUT", "PATCH", "DELETE").contains(request.getMethod()) || !path.matches("/tests/[0-9]+")) {
             return null;
         }
         try {

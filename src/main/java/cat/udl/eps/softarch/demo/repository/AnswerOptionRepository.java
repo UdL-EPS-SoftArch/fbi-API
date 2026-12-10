@@ -44,6 +44,12 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     @Query("DELETE FROM AnswerOption o WHERE o.question.id = :questionId")
     void deleteForQuestion(@Param("questionId") Long questionId);
 
+    /** Removes the options of every question of a test that is being deleted (US-EST-40). */
+    @RestResource(exported = false)
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM AnswerOption o WHERE o.question.id IN (SELECT q.id FROM Question q WHERE q.test.id = :testId)")
+    void deleteForTest(@Param("testId") Long testId);
+
     /** Unmarks every other correct option of the question, so it keeps a single correct answer (US-EST-18). */
     @RestResource(exported = false)
     @Transactional

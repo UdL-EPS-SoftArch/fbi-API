@@ -6,6 +6,7 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import cat.udl.eps.softarch.demo.service.LeaderboardPeriodService;
 import tools.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.BufferedReader;
@@ -34,18 +35,23 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
     private static final RequestMatcher AUDITED_BADGE_OR_REPORT = new OrRequestMatcher(
             PATHS.matcher("/badges"), PATHS.matcher("/badges/{id}"), PATHS.matcher("/reports/{id}"));
     private static final RequestMatcher REVOKE_BADGE = PATHS.matcher(HttpMethod.DELETE, "/userBadges/{id}");
+    private static final RequestMatcher LEADERBOARD_RESOURCES = new OrRequestMatcher(
+            PATHS.matcher("/leaderboards"), PATHS.matcher("/leaderboards/{id}"));
     public static final String SUBMISSION_RETRY = QuestionTransactionFilter.class.getName() + ".submissionRetry";
     /** Set when the body of a test update says which visibility the author wants (US-EST-38). */
     public static final String VISIBILITY_CHOSEN = QuestionTransactionFilter.class.getName() + ".visibilityChosen";
     private final PlatformTransactionManager transactionManager;
     private final TestAttemptRepository attempts;
     private final TestRepository tests;
+    private final LeaderboardPeriodService periods;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public QuestionTransactionFilter(PlatformTransactionManager transactionManager, TestAttemptRepository attempts, TestRepository tests) {
+    public QuestionTransactionFilter(PlatformTransactionManager transactionManager, TestAttemptRepository attempts,
+                                     TestRepository tests, LeaderboardPeriodService periods) {
         this.transactionManager = transactionManager;
         this.attempts = attempts;
         this.tests = tests;
+        this.periods = periods;
     }
 
     @Override
@@ -65,7 +71,7 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 || REVOKE_BADGE.matches(request);
         return testWriteId(request) == null
                 && !questionWrite && !attemptUpdate && !reorder && !validation && !attemptCreate && !answerWrite
-                && !auditedWrite;
+                && !auditedWrite && !isLeaderboardWrite(request);
     }
 
     @Override
@@ -73,6 +79,9 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
         TransactionStatus transaction = transactionManager.getTransaction(new DefaultTransactionDefinition());
         try {
+            if (isLeaderboardWrite(request)) {
+                periods.lockActivePeriod();
+            }
             String path = request.getRequestURI().substring(request.getContextPath().length());
             Long testId = testWriteId(request);
             if (testId != null) {
@@ -113,6 +122,10 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
             }
             throw failure;
         }
+    }
+
+    private boolean isLeaderboardWrite(HttpServletRequest request) {
+        return WRITE_METHODS.contains(request.getMethod()) && LEADERBOARD_RESOURCES.matches(request);
     }
 
     // Accepts both a JSON object (PUT, merge patch) and a list of JSON Patch operations

@@ -37,15 +37,17 @@ public class TestAttemptService {
     private final AnswerOptionRepository answerOptionRepository;
     private final AnswerAttemptRepository answerAttemptRepository;
     private final TestRepository testRepository;
+    private final LeaderboardPeriodService periods;
 
     public TestAttemptService(QuestionRepository questionRepository,
                               AnswerOptionRepository answerOptionRepository,
                               AnswerAttemptRepository answerAttemptRepository,
-                              TestRepository testRepository) {
+                              TestRepository testRepository, LeaderboardPeriodService periods) {
         this.questionRepository = questionRepository;
         this.answerOptionRepository = answerOptionRepository;
         this.answerAttemptRepository = answerAttemptRepository;
         this.testRepository = testRepository;
+        this.periods = periods;
     }
 
     /**
@@ -55,9 +57,13 @@ public class TestAttemptService {
      */
     @Transactional
     public void submit(TestAttempt attempt) {
-        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         Long testId = attempt.getTest().getId();
         testRepository.lockForContentChange(testId).orElseThrow();
+        if (isRegularStudentOfficialAttempt(attempt)) {
+            // Withdrawn official tests can also count later if they are republished.
+            periods.lockActivePeriod();
+        }
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 
         List<Question> currentQuestions = questionRepository.listByTestId(testId);
         Map<Long, Question> questionsById = new HashMap<>();
@@ -199,13 +205,16 @@ public class TestAttemptService {
      * The attempt user and test cannot change once created (see TestAttemptEventHandler).
      */
     private boolean isEligibleForLeaderboard(TestAttempt attempt) {
+        return isRegularStudentOfficialAttempt(attempt)
+                && attempt.getTest().getStatus() == Test.Status.PUBLISHED
+                && Boolean.TRUE.equals(attempt.getTest().getIsPublic());
+    }
+
+    private boolean isRegularStudentOfficialAttempt(TestAttempt attempt) {
         User user = attempt.getUser();
-        Test test = attempt.getTest();
         return user != null
                 && user.getRole() == User.Role.STUDENT
                 && attempt.getAttemptType() == TestAttempt.AttemptType.REGULAR
-                && test.getTestType() == Test.TestType.OFFICIAL
-                && test.getStatus() == Test.Status.PUBLISHED
-                && Boolean.TRUE.equals(test.getIsPublic());
+                && attempt.getTest().getTestType() == Test.TestType.OFFICIAL;
     }
 }

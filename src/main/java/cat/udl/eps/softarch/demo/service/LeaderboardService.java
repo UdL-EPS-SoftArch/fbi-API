@@ -34,11 +34,13 @@ public class LeaderboardService {
 
     private final TestAttemptRepository testAttemptRepository;
     private final LeaderboardRepository leaderboardRepository;
+    private final LeaderboardPeriodService periods;
 
     public LeaderboardService(TestAttemptRepository testAttemptRepository,
-                              LeaderboardRepository leaderboardRepository) {
+                              LeaderboardRepository leaderboardRepository, LeaderboardPeriodService periods) {
         this.testAttemptRepository = testAttemptRepository;
         this.leaderboardRepository = leaderboardRepository;
+        this.periods = periods;
     }
 
     /** Aggregated score and tie-breakers for one user. */
@@ -63,6 +65,7 @@ public class LeaderboardService {
 
     @Transactional
     public void recalculateAll() {
+        periods.lockActivePeriod();
         // A submission made while its test was withdrawn becomes eligible on republication.
         testAttemptRepository.restoreEligibleAttempts();
         // Eligible attempts are ordered by user, test, submission time and ID.

@@ -1,0 +1,64 @@
+package cat.udl.eps.softarch.demo.service;
+
+import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
+import cat.udl.eps.softarch.demo.domain.LeaderboardPeriod;
+import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.LeaderboardPeriodRepository;
+import cat.udl.eps.softarch.demo.repository.LeaderboardRepository;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class LeaderboardPeriodService {
+    private final LeaderboardPeriodRepository periods;
+    private final LeaderboardRepository entries;
+    private final AuditLogService audit;
+
+    public LeaderboardPeriodService(LeaderboardPeriodRepository periods, LeaderboardRepository entries,
+                                    AuditLogService audit) {
+        this.periods = periods;
+        this.entries = entries;
+        this.audit = audit;
+    }
+
+    @Transactional
+    public void close(User actor, Long periodId, String confirmation) {
+        if (actor.getRole() != User.Role.ADMIN) {
+            throw new AdministrativeAccessDeniedException("Only administrators can close leaderboard periods");
+        }
+        if (periodId == null || !"CLOSE".equals(confirmation)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A period ID and the confirmation CLOSE are required");
+        }
+        LeaderboardPeriod period = periods.findByIdForUpdate(periodId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Leaderboard period not found"));
+        if (period.getEndsAt() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The leaderboard period is already closed");
+        }
+
+        Instant boundary = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        entries.archiveActiveEntries(period);
+        period.setEndsAt(boundary);
+        LeaderboardPeriod next = new LeaderboardPeriod();
+        next.setStartsAt(boundary);
+        periods.save(next);
+        audit.record(actor, Action.LEADERBOARD_PERIOD_CLOSED, period, "Leaderboard period closed manually");
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockActivePeriod() {
+        while (true) {
+            Long activeId = periods.findActiveId()
+                    .orElseThrow(() -> new IllegalStateException("No active leaderboard period"));
+            LeaderboardPeriod period = periods.findByIdForUpdate(activeId).orElseThrow();
+            if (period.getEndsAt() == null) {
+                return;
+            }
+            // A closure held the lock first. Resolve the new active period after it commits.
+        }
+    }
+}

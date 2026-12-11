@@ -56,10 +56,22 @@ public class BadgeService {
             return; // administrators cannot earn badges
         }
 
+        RequirementMetrics metrics = measureRequirements(user.getId());
+        List<Badge> activeBadges = badgeRepository.findByIsActive(true);
+        for (Badge badge : activeBadges) {
+            Long measured = metrics.progressFor(badge);
+            if (measured != null && measured >= badge.getRequirementValue()
+                    && userBadgeRepository.countOwned(user.getId(), badge.getId()) == 0) {
+                award(user, badge);
+            }
+        }
+    }
+
+    public RequirementMetrics measureRequirements(Long userId) {
         Set<Long> completedTests = new HashSet<>();
         Set<Long> perfectTests = new HashSet<>();
         Map<Long, Integer> bestByTest = new HashMap<>();
-        for (TestAttempt attempt : testAttemptRepository.listSubmittedOfficialByUserId(user.getId())) {
+        for (TestAttempt attempt : testAttemptRepository.listSubmittedOfficialByUserId(userId)) {
             Long testId = attempt.getTest().getId();
             completedTests.add(testId);
             if (attempt.getCorrectCount() != null && attempt.getCorrectCount() > 0
@@ -69,22 +81,20 @@ public class BadgeService {
             bestByTest.merge(testId, attempt.getScore() == null ? 0 : attempt.getScore(), Math::max);
         }
         long scoreTotal = bestByTest.values().stream().mapToLong(Integer::longValue).sum();
+        return new RequirementMetrics(completedTests.size(), perfectTests.size(), scoreTotal);
+    }
 
-        List<Badge> activeBadges = badgeRepository.findByIsActive(true);
-        for (Badge badge : activeBadges) {
+    public record RequirementMetrics(long completedTests, long perfectTests, long scoreTotal) {
+        public Long progressFor(Badge badge) {
             RequirementType type = parse(badge.getRequirementType());
             if (type == null || badge.getRequirementValue() == null) {
-                continue;
+                return null;
             }
-            long measured = switch (type) {
-                case OFFICIAL_TESTS_COMPLETED -> completedTests.size();
-                case PERFECT_SCORES -> perfectTests.size();
+            return switch (type) {
+                case OFFICIAL_TESTS_COMPLETED -> completedTests;
+                case PERFECT_SCORES -> perfectTests;
                 case OFFICIAL_SCORE_TOTAL -> scoreTotal;
             };
-            if (measured >= badge.getRequirementValue()
-                    && userBadgeRepository.countOwned(user.getId(), badge.getId()) == 0) {
-                award(user, badge);
-            }
         }
     }
 

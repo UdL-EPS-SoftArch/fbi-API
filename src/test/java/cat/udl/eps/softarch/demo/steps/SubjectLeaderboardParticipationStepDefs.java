@@ -92,6 +92,11 @@ public class SubjectLeaderboardParticipationStepDefs {
         preparePublishedTests(table, List.of("student", "rival", "custom-only"));
     }
 
+    @Given("the following published official tests for a student")
+    public void publishedOfficialTestsForStudent(DataTable table) {
+        preparePublishedTests(table, List.of("student"));
+    }
+
     private void preparePublishedTests(DataTable table, List<String> participants) {
         String suffix = UUID.randomUUID().toString();
         for (String name : participants) {
@@ -275,7 +280,7 @@ public class SubjectLeaderboardParticipationStepDefs {
         return publishedTests.get(test).correctOptions().get(number - 1).getQuestion();
     }
 
-    @After("@US-EST-05 or @US-EST-06 or @US-ADM-17 or @US-ADM-18")
+    @After("@US-EST-05 or @US-EST-06 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);

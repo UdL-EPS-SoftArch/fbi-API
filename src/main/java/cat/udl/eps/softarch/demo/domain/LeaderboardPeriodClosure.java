@@ -20,5 +20,9 @@ public class LeaderboardPeriodClosure extends UriEntity<Long> {
 
     @Transient
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Boolean confirmed;
+
+    @Transient
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String confirmation;
 }

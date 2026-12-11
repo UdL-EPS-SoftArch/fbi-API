@@ -33,6 +33,12 @@ public interface SubjectRepository extends CrudRepository<Subject, Long>, Paging
 
     boolean existsByNameIgnoreCase(@Param("name") String name);
 
+    // Spring Data REST has already applied the incoming state to the entity in the BeforeSave event.
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT s.active FROM Subject s WHERE s.id = :id")
+    Optional<Boolean> findStoredActiveById(@Param("id") Long id);
+
     // Internal use only (SubjectEventHandler): is the name used by any other subject?
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)

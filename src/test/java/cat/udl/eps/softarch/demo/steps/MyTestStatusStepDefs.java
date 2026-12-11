@@ -107,6 +107,14 @@ public class MyTestStatusStepDefs {
                 .content(body));
     }
 
+    @When("I confirm the update to my test {string} with {string}")
+    public void confirmUpdateToAuthoredTest(String title, String body) throws Exception {
+        perform(patch(findAuthoredTest(title).getUri())
+                .queryParam("confirmed", "true")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
     @When("I try to create a custom test already withdrawn by moderation")
     public void createWithdrawnTest() throws Exception {
         JSONObject body = new JSONObject()

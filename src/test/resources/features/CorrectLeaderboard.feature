@@ -125,7 +125,7 @@ Feature: Correct a leaderboard affected by an error
   Scenario: A closed period must be explicitly reopened for each correction
     Given "custom-only" submits "History exam" with correct answers to questions "1" as "archived history result"
     And I login as "admin" with password "password"
-    When I close the remembered leaderboard period with confirmation "CLOSE"
+    When I confirm closure of the remembered leaderboard period
     Then The response code is 201
     And exactly one new active leaderboard period starts when the remembered period ends
     When the administrator changes participation test "History exam" to "WITHDRAWN"
@@ -166,7 +166,7 @@ Feature: Correct a leaderboard affected by an error
   Scenario: A correction in progress blocks closing a period until cancelled
     When I request a REGRADE correction with option 2 of question 1 and confirmation ""
     Then The response code is 201
-    When I close the remembered leaderboard period with confirmation "CLOSE"
+    When I confirm closure of the remembered leaderboard period
     Then The response code is 409
     And the remembered leaderboard period is still active
     When I cancel the previewed correction
@@ -174,6 +174,6 @@ Feature: Correct a leaderboard affected by an error
     When I apply the previewed correction with reason "Cancelled correction"
     Then The response code is 409
     And the correction has no audit entry or notifications
-    When I close the remembered leaderboard period with confirmation "CLOSE"
+    When I confirm closure of the remembered leaderboard period
     Then The response code is 201
     And exactly one new active leaderboard period starts when the remembered period ends

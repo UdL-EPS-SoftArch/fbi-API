@@ -289,7 +289,7 @@ public class CloseLeaderboardPeriodStepDefs {
         return closure;
     }
 
-    @After(value = "@US-ADM-03 or @US-ADM-17 or @US-ADM-18", order = 9999)
+    @After(value = "@US-ADM-03 or @US-ADM-17 or @US-ADM-18 or @US-EST-49", order = 9999)
     public void restorePeriodsAfterRemovingFixtures() {
         if (originalPeriod == null) {
             return;

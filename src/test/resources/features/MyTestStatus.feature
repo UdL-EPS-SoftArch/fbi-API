@@ -115,7 +115,7 @@ Feature: View the status of my custom tests
       | title            | owner  | type   | status    | public |
       | Reason required  | author | CUSTOM | PUBLISHED | true   |
     And I login as "admin" with password "password"
-    When I update my test "Reason required" with '<body>'
+    When I confirm the update to my test "Reason required" with '<body>'
     Then The response code is 400
     And My test "Reason required" has stored status "PUBLISHED"
 
@@ -130,7 +130,7 @@ Feature: View the status of my custom tests
       | title             | owner  | type   | status    | public |
       | Moderated content | author | CUSTOM | PUBLISHED | true   |
     And I login as "admin" with password "password"
-    When I update my test "Moderated content" with '{"status": "WITHDRAWN", "moderationReason": "Inappropriate content"}'
+    When I confirm the update to my test "Moderated content" with '{"status": "WITHDRAWN", "moderationReason": "Inappropriate content"}'
     Then The response code is 200
     And My test "Moderated content" has stored status "WITHDRAWN"
     When I sign back in as the custom test author

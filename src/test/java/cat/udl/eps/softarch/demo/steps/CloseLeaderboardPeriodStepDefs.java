@@ -55,6 +55,7 @@ public class CloseLeaderboardPeriodStepDefs {
 
     private final Set<Long> originalPeriodIds = new HashSet<>();
     private LeaderboardPeriod originalPeriod;
+    private LeaderboardPeriod periodBeforeConfirmationFixture;
     private LeaderboardPeriod nextPeriod;
     private LeaderboardPeriod archivedFixture;
     private String archivedEntryUri;
@@ -79,6 +80,15 @@ public class CloseLeaderboardPeriodStepDefs {
         periods.findAll().forEach(period -> originalPeriodIds.add(period.getId()));
     }
 
+    @Given("I remember the current leaderboard period starting at {string}")
+    public void rememberDatedActivePeriod(String startsAt) {
+        rememberActivePeriod();
+        periodBeforeConfirmationFixture = originalPeriod;
+        LeaderboardPeriod active = periods.findById(originalPeriod.getId()).orElseThrow();
+        active.setStartsAt(Instant.parse(startsAt));
+        originalPeriod = periods.save(active);
+    }
+
     Long rememberedPeriodId() {
         return originalPeriod.getId();
     }
@@ -100,9 +110,14 @@ public class CloseLeaderboardPeriodStepDefs {
         archivedEntryUri = entries.save(entry).getUri();
     }
 
-    @When("I close the remembered leaderboard period with confirmation {string}")
-    public void closePeriod(String confirmation) throws Exception {
-        steps.result = sendClosure(confirmation, AuthenticationStepDefs.authenticate());
+    @When("I confirm closure of the remembered leaderboard period")
+    public void closePeriod() throws Exception {
+        steps.result = sendClosure("true", periodLabel(), AuthenticationStepDefs.authenticate());
+    }
+
+    @When("I close that leaderboard period with flag {string} and typed text {string}")
+    public void closePeriodWithExplicitConfirmation(String flag, String confirmation) throws Exception {
+        steps.result = sendClosure(flag, confirmation, AuthenticationStepDefs.authenticate());
     }
 
     @When("{string} and {string} concurrently confirm closure of the remembered period")
@@ -134,11 +149,19 @@ public class CloseLeaderboardPeriodStepDefs {
 
     private int closeAfterBarrier(CyclicBarrier start, String admin) throws Exception {
         start.await(5, TimeUnit.SECONDS);
-        return sendClosure("CLOSE", httpBasic(admin, "password")).andReturn().getResponse().getStatus();
+        return sendClosure("true", periodLabel(), httpBasic(admin, "password")).andReturn().getResponse().getStatus();
     }
 
-    private ResultActions sendClosure(String confirmation, RequestPostProcessor authentication) throws Exception {
+    private String periodLabel() {
+        return originalPeriod.getStartsAt() == null ? "Periodo inicial" : originalPeriod.getStartsAt().toString();
+    }
+
+    private ResultActions sendClosure(String flag, String confirmation, RequestPostProcessor authentication)
+            throws Exception {
         var body = steps.mapper.createObjectNode().put("periodId", originalPeriod.getId());
+        if (!flag.isEmpty()) {
+            body.put("confirmed", Boolean.parseBoolean(flag));
+        }
         if (!confirmation.isEmpty()) {
             body.put("confirmation", confirmation);
         }
@@ -266,7 +289,7 @@ public class CloseLeaderboardPeriodStepDefs {
         return closure;
     }
 
-    @After(value = "@US-ADM-17 or @US-ADM-18", order = 9999)
+    @After(value = "@US-ADM-03 or @US-ADM-17 or @US-ADM-18", order = 9999)
     public void restorePeriodsAfterRemovingFixtures() {
         if (originalPeriod == null) {
             return;
@@ -279,8 +302,12 @@ public class CloseLeaderboardPeriodStepDefs {
         });
         periods.deleteAllById(created);
         LeaderboardPeriod restored = periods.findById(originalPeriod.getId()).orElseThrow();
-        if (restored.getEndsAt() != null) {
+        if (restored.getEndsAt() != null || periodBeforeConfirmationFixture != null) {
             restored.setEndsAt(null);
+            if (periodBeforeConfirmationFixture != null) {
+                restored.setStartsAt(periodBeforeConfirmationFixture.getStartsAt());
+                restored.setRankingInputsRecorded(periodBeforeConfirmationFixture.getRankingInputsRecorded());
+            }
             periods.save(restored);
         }
     }

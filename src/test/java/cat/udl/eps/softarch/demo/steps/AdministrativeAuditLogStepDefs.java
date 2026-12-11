@@ -91,7 +91,7 @@ public class AdministrativeAuditLogStepDefs {
 
     @When("I send audit operation {string} to {string} with body {string}")
     public void sendAuditOperation(String method, String path, String body) throws Exception {
-        String resolvedPath = "{target}".equals(path) ? target : path;
+        String resolvedPath = path.contains("{target}") ? path.replace("{target}", target) : path;
         send(HttpMethod.valueOf(method), resolvedPath, body, AuthenticationStepDefs.authenticate());
         if ("POST".equals(method) && "/badges".equals(path)
                 && steps.result.andReturn().getResponse().getStatus() == 201) {

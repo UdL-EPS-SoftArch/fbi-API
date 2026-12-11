@@ -19,16 +19,16 @@ Feature: View the administrative audit log
     And I have a draft "OFFICIAL" test "Audit official test" in subject "Audit subject"
     And I add 5 valid questions worth 1 points each to test "Audit official test"
     And the audit target is test "Audit official test" already in status "<start>"
-    When I send audit operation "PATCH" to "{target}" with body '{"status":"<end>","isPublic":true}'
+    When I send audit operation "PATCH" to "{target}<confirmation>" with body '{"status":"<end>","isPublic":true}'
     Then The response code is 200
     When I read the audit log
     Then the audit log records "<action>" by "admin" for that target
     And the audit log records "RANKINGS_RECALCULATED" by "admin" for that target
 
     Examples:
-      | start     | end       | action         |
-      | PUBLISHED | WITHDRAWN | TEST_WITHDRAWN |
-      | WITHDRAWN | PUBLISHED | TEST_PUBLISHED |
+      | start     | end       | action         | confirmation    |
+      | PUBLISHED | WITHDRAWN | TEST_WITHDRAWN | ?confirmed=true |
+      | WITHDRAWN | PUBLISHED | TEST_PUBLISHED |                 |
 
   Scenario: A moderation withdrawal preserves the administrator's reason
     Given There is a subject named "Audit subject"
@@ -36,7 +36,7 @@ Feature: View the administrative audit log
     And I have a draft "CUSTOM" test "Audit moderated test" in subject "Audit subject"
     And the audit target is test "Audit moderated test" already in status "PUBLISHED"
     And I login as "admin" with password "password"
-    When I send audit operation "PATCH" to "{target}" with body '{"status":"WITHDRAWN","moderationReason":"Contains copied exam material"}'
+    When I send audit operation "PATCH" to "{target}?confirmed=true" with body '{"status":"WITHDRAWN","moderationReason":"Contains copied exam material"}'
     Then The response code is 200
     When I read the audit log
     Then the audit log records "TEST_MODERATION_WITHDRAWN" by "admin" for that target

@@ -123,10 +123,11 @@ public class WebSecurityConfig {
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/studentParticipation")),
                 auditRoutes);
-        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes,
-                new SharedAdministrativeOperation(officialTest, officialQuestion), audit);
+        var sharedOperations = new SharedAdministrativeOperation(officialTest, officialQuestion);
+        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, sharedOperations, audit);
 
-        http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
+        http.addFilterBefore(new OfficialContentAuthorizationFilter(sharedOperations), AuthorizationFilter.class)
+            .addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
             .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth

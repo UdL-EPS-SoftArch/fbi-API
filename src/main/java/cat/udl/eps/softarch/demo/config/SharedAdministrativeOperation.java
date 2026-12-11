@@ -1,7 +1,10 @@
 package cat.udl.eps.softarch.demo.config;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -16,8 +19,15 @@ import java.util.function.Predicate;
 
 /** Identifies administrative requests rejected before a shared route reaches its event handler. */
 final class SharedAdministrativeOperation {
-    private static final PathPatternRequestMatcher TEST_ITEM =
-            PathPatternRequestMatcher.withDefaults().matcher("/tests/{id}");
+    private static final PathPatternRequestMatcher.Builder PATHS = PathPatternRequestMatcher.withDefaults();
+    private static final RequestMatcher TEST_CREATION = PATHS.matcher(HttpMethod.POST, "/tests");
+    private static final RequestMatcher TEST_UPDATE = new OrRequestMatcher(
+            PATHS.matcher(HttpMethod.PUT, "/tests/{id}"), PATHS.matcher(HttpMethod.PATCH, "/tests/{id}"));
+    private static final RequestMatcher TEST_CONTENT = new OrRequestMatcher(
+            PATHS.matcher(HttpMethod.POST, "/questions"),
+            PATHS.matcher(HttpMethod.POST, "/test-previews"),
+            PATHS.matcher(HttpMethod.POST, "/question-reorders"));
+    private static final RequestMatcher ANSWER_OPTIONS = PATHS.matcher(HttpMethod.POST, "/answerOptions");
     private final ObjectMapper mapper = new ObjectMapper();
     private final LongPredicate officialTest;
     private final LongPredicate officialQuestion;
@@ -27,21 +37,23 @@ final class SharedAdministrativeOperation {
         this.officialQuestion = officialQuestion;
     }
 
-    boolean matches(HttpServletRequest request, String path) {
-        // Only inspect requests whose unauthenticated response has already been determined.
-        if ("POST".equals(request.getMethod())) {
-            return switch (path) {
-                case "/tests" -> inspect(request, this::isAdministrativeTestWrite);
-                case "/questions", "/test-previews", "/question-reorders" ->
-                        inspect(request, body -> refersToOfficialResource(body, "test", officialTest));
-                case "/answerOptions" ->
-                        inspect(request, body -> refersToOfficialResource(body, "question", officialQuestion));
-                default -> false;
-            };
+    boolean matches(HttpServletRequest request) {
+        if (TEST_CREATION.matches(request) || TEST_UPDATE.matches(request)) {
+            return inspect(request, this::isAdministrativeTestWrite);
         }
+        return referencesOfficialContent(request);
+    }
 
-        return ("PUT".equals(request.getMethod()) || "PATCH".equals(request.getMethod()))
-                && TEST_ITEM.matches(request) && inspect(request, this::isAdministrativeTestWrite);
+    boolean acceptsContentReference(HttpServletRequest request) {
+        return TEST_CONTENT.matches(request) || ANSWER_OPTIONS.matches(request);
+    }
+
+    boolean referencesOfficialContent(HttpServletRequest request) {
+        if (TEST_CONTENT.matches(request)) {
+            return inspect(request, body -> refersToOfficialResource(body, "test", officialTest));
+        }
+        return ANSWER_OPTIONS.matches(request)
+                && inspect(request, body -> refersToOfficialResource(body, "question", officialQuestion));
     }
 
     private boolean inspect(HttpServletRequest request, Predicate<JsonParser> classify) {

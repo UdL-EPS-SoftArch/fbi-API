@@ -1,3 +1,4 @@
+@US-ADM-06
 Feature: Delete or archive a subject
   In order to remove subjects that are no longer part of the academic path without losing results
   As an administrator

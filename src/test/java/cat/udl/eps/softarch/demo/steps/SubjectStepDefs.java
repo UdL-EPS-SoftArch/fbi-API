@@ -26,6 +26,7 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import org.json.JSONObject;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -216,13 +217,16 @@ public class SubjectStepDefs {
         // Without an Accept header Spring Data REST answers 204 No Content (with it, 200 and the deleted body)
         stepDefs.result = stepDefs.mockMvc.perform(
                 delete(findSubject(name).getUri())
+                    .queryParam("confirmed", "true")
+                    .queryParam("confirmation", name)
                     .with(AuthenticationStepDefs.authenticate()))
             .andDo(print());
     }
 
     @When("I archive the subject {string}")
     public void iArchiveTheSubject(String name) throws Throwable {
-        performPatch(findSubject(name), new JSONObject().put("active", false));
+        performPatch(patch(findSubject(name).getUri()).queryParam("confirmed", "true"),
+                new JSONObject().put("active", false));
     }
 
     @When("I restore the subject {string}")
@@ -284,8 +288,12 @@ public class SubjectStepDefs {
     }
 
     private void performPatch(Subject subject, JSONObject changes) throws Throwable {
+        performPatch(patch(subject.getUri()), changes);
+    }
+
+    private void performPatch(MockHttpServletRequestBuilder request, JSONObject changes) throws Throwable {
         stepDefs.result = stepDefs.mockMvc.perform(
-                patch(subject.getUri())
+                request
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(changes.toString())
                     .characterEncoding(StandardCharsets.UTF_8)

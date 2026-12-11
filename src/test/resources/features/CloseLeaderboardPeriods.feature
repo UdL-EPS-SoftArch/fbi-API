@@ -23,7 +23,7 @@ Feature: Close leaderboard periods
       | History     | student | 1    | 4     |
     And I remember those rankings for period closure
     Given I login as "admin" with password "password"
-    When I close the remembered leaderboard period with confirmation "CLOSE"
+    When I confirm closure of the remembered leaderboard period
     Then The response code is 201
     And exactly one new active leaderboard period starts when the remembered period ends
     When I read the audit log
@@ -55,7 +55,7 @@ Feature: Close leaderboard periods
       | History     | student | 1    | 4     |
     And I remember those rankings for period closure
     Given I login as "admin" with password "password"
-    When I close the remembered leaderboard period with confirmation "CLOSE"
+    When I confirm closure of the remembered leaderboard period
     Then The response code is 201
     When "student" submits "Exam B" with correct answers to questions "2" as "new history result"
     And I read the current rankings for period closure
@@ -93,23 +93,23 @@ Feature: Close leaderboard periods
 
   Scenario Outline: Only an administrator who supplies the exact phrase can close a period
     Given <actor>
-    When I close the remembered leaderboard period with confirmation "<confirmation>"
+    When I close that leaderboard period with flag "true" and typed text "<confirmation>"
     Then The response code is <status>
     And the remembered leaderboard period is still active
 
     Examples:
-      | actor                                      | confirmation | status |
-      | I'm not logged in                          | CLOSE        | 401    |
-      | I login as "demo" with password "password"  | CLOSE        | 403    |
-      | I login as "admin" with password "password" |              | 400    |
-      | I login as "admin" with password "password" | close        | 400    |
+      | actor                                       | confirmation    | status |
+      | I'm not logged in                           | Periodo inicial | 401    |
+      | I login as "demo" with password "password"   | Periodo inicial | 403    |
+      | I login as "admin" with password "password"  |                 | 400    |
+      | I login as "admin" with password "password"  | periodo inicial | 400    |
 
   Scenario: Repeating a closure cannot close the next period
     Given I login as "admin" with password "password"
-    When I close the remembered leaderboard period with confirmation "CLOSE"
+    When I confirm closure of the remembered leaderboard period
     Then The response code is 201
     And exactly one new active leaderboard period starts when the remembered period ends
-    When I close the remembered leaderboard period with confirmation "CLOSE"
+    When I confirm closure of the remembered leaderboard period
     Then The response code is 409
     And the new leaderboard period is still active
     When I read the audit log

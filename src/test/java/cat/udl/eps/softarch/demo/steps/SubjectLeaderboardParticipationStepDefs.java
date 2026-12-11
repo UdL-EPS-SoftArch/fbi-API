@@ -92,6 +92,11 @@ public class SubjectLeaderboardParticipationStepDefs {
         preparePublishedTests(table, List.of("student", "rival", "custom-only"));
     }
 
+    @Given("the following published official tests for a student")
+    public void publishedOfficialTestsForStudent(DataTable table) {
+        preparePublishedTests(table, List.of("student"));
+    }
+
     private void preparePublishedTests(DataTable table, List<String> participants) {
         String suffix = UUID.randomUUID().toString();
         for (String name : participants) {
@@ -216,7 +221,11 @@ public class SubjectLeaderboardParticipationStepDefs {
     @When("the administrator changes participation test {string} to {string}")
     public void changeTestStatus(String name, String status) throws Exception {
         authentication.iLoginAsWithPassword("admin", PASSWORD);
-        steps.result = sendJson(patch(publishedTests.get(name).test().getUri()), Map.of("status", status))
+        var update = patch(publishedTests.get(name).test().getUri());
+        if ("WITHDRAWN".equals(status)) {
+            update.queryParam("confirmed", "true");
+        }
+        steps.result = sendJson(update, Map.of("status", status))
                 .andExpect(jsonPath("$.status").value(status));
     }
 
@@ -271,7 +280,7 @@ public class SubjectLeaderboardParticipationStepDefs {
         return publishedTests.get(test).correctOptions().get(number - 1).getQuestion();
     }
 
-    @After("@US-EST-05 or @US-EST-06 or @US-EST-26 or @US-ADM-17 or @US-ADM-18")
+    @After("@US-EST-05 or @US-EST-06 or @US-EST-26 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);

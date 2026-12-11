@@ -38,15 +38,19 @@ public class LeaderboardPeriodService {
     }
 
     @Transactional
-    public void close(User actor, Long periodId, String confirmation) {
+    public void close(User actor, Long periodId, Boolean confirmed, String confirmation) {
         if (actor.getRole() != User.Role.ADMIN) {
             throw new AdministrativeAccessDeniedException("Only administrators can close leaderboard periods");
         }
-        if (periodId == null || !"CLOSE".equals(confirmation)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A period ID and the confirmation CLOSE are required");
+        if (periodId == null || !Boolean.TRUE.equals(confirmed) || confirmation == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A period ID and explicit confirmation are required");
         }
         LeaderboardPeriod period = periods.findByIdForUpdate(periodId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Leaderboard period not found"));
+        String label = period.getStartsAt() == null ? "Periodo inicial" : period.getStartsAt().toString();
+        if (!label.equals(confirmation)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The confirmation must match the period label");
+        }
         if (period.getEndsAt() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The leaderboard period is already closed");
         }

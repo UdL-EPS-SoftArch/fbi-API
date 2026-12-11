@@ -207,7 +207,11 @@ public class SubjectLeaderboardStepDefs {
             }
             tests.updateMaxScore(official.getId(), 5);
         }
-        steps.result = steps.mockMvc.perform(patch(official.getUri())
+        var update = patch(official.getUri());
+        if ("WITHDRAWN".equals(status)) {
+            update.queryParam("confirmed", "true");
+        }
+        steps.result = steps.mockMvc.perform(update
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"status\":\"" + status + "\"}")
                 .accept(MediaType.APPLICATION_JSON)

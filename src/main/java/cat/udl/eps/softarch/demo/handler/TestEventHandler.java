@@ -132,6 +132,9 @@ public class TestEventHandler {
         checkCustomTestStatus(test, stored, author, admin);
         checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
+        if (test.getStatus() == Test.Status.WITHDRAWN && stored.getStatus() != Test.Status.WITHDRAWN) {
+            SensitiveActionConfirmation.require(request);
+        }
         defaultToPublic(test, stored);
         // Validated when the test becomes published (first publication or republication), with the
         // whole checklist; an already published test only has to keep its visibility rule
@@ -193,6 +196,9 @@ public class TestEventHandler {
         }
         if (!admin && isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
             throw new AccessDeniedException("The author cannot delete a test withdrawn by moderation");
+        }
+        if (test.getTestType() == Test.TestType.OFFICIAL) {
+            SensitiveActionConfirmation.require(request);
         }
         checkDeletable(test);
         // Nothing cascades from a test: its content is removed here, in the transaction of the request

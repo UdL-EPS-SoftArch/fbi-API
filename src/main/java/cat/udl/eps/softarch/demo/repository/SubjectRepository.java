@@ -9,8 +9,11 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 // Subjects are public: anyone can read them, only admins modify them (see SubjectEventHandler)
 @RepositoryRestResource
@@ -29,6 +32,12 @@ public interface SubjectRepository extends CrudRepository<Subject, Long>, Paging
     List<Subject> findByNameContainingIgnoreCase(@Param("text") String text);
 
     boolean existsByNameIgnoreCase(@Param("name") String name);
+
+    // Spring Data REST has already applied the incoming state to the entity in the BeforeSave event.
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT s.active FROM Subject s WHERE s.id = :id")
+    Optional<Boolean> findStoredActiveById(@Param("id") Long id);
 
     // Internal use only (SubjectEventHandler): is the name used by any other subject?
     @RestResource(exported = false)

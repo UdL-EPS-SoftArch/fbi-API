@@ -17,6 +17,6 @@ public class LeaderboardPeriodClosureEventHandler {
 
     @HandleBeforeCreate
     public void closePeriod(LeaderboardPeriodClosure closure) {
-        periods.close(CurrentUser.get(), closure.getPeriodId(), closure.getConfirmation());
+        periods.close(CurrentUser.get(), closure.getPeriodId(), closure.getConfirmed(), closure.getConfirmation());
     }
 }

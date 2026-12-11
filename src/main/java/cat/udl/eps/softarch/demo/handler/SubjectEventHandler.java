@@ -4,6 +4,7 @@ import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.repository.LeaderboardRepository;
 import cat.udl.eps.softarch.demo.repository.SubjectRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
@@ -17,12 +18,14 @@ public class SubjectEventHandler {
     final SubjectRepository subjectRepository;
     final TestRepository testRepository;
     final LeaderboardRepository leaderboardRepository;
+    private final HttpServletRequest request;
 
     public SubjectEventHandler(SubjectRepository subjectRepository, TestRepository testRepository,
-                               LeaderboardRepository leaderboardRepository) {
+                               LeaderboardRepository leaderboardRepository, HttpServletRequest request) {
         this.subjectRepository = subjectRepository;
         this.testRepository = testRepository;
         this.leaderboardRepository = leaderboardRepository;
+        this.request = request;
     }
 
     @HandleBeforeCreate
@@ -37,6 +40,9 @@ public class SubjectEventHandler {
     @HandleBeforeSave
     public void handleSubjectPreSave(Subject subject) {
         checkAdmin();
+        if (!subject.isActive() && subjectRepository.findStoredActiveById(subject.getId()).orElse(false)) {
+            SensitiveActionConfirmation.require(request);
+        }
         trimName(subject);
         // The subject itself is excluded, so it can be saved keeping its current name
         if (subject.getName() != null
@@ -49,6 +55,7 @@ public class SubjectEventHandler {
     @HandleBeforeDelete
     public void handleSubjectPreDelete(Subject subject) {
         checkAdmin();
+        SensitiveActionConfirmation.requireSubjectName(request, subject.getName());
         if (testRepository.existsBySubject(subject) || leaderboardRepository.existsBySubject(subject)) {
             // ResponseStatusException keeps the message (Spring Data REST hides the one of DataIntegrityViolationException)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The subject has tests or results, archive it instead");

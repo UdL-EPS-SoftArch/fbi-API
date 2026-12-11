@@ -7,6 +7,7 @@ import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.rest.core.annotation.*;
@@ -21,11 +22,14 @@ public class AnswerOptionEventHandler {
     final AnswerOptionRepository answerOptionRepository;
     final TestRepository tests;
     final JdbcTemplate jdbc;
+    private final AuditLogService audit;
 
-    public AnswerOptionEventHandler(AnswerOptionRepository answerOptionRepository, TestRepository tests, JdbcTemplate jdbc) {
+    public AnswerOptionEventHandler(AnswerOptionRepository answerOptionRepository, TestRepository tests,
+                                    JdbcTemplate jdbc, AuditLogService audit) {
         this.tests = tests;
         this.jdbc = jdbc;
         this.answerOptionRepository = answerOptionRepository;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
@@ -69,19 +73,22 @@ public class AnswerOptionEventHandler {
         Long sourceTest = stored.getTestId();
         Long targetTest = option.getQuestion().getTest().getId();
         // Moving an option changes both tests. Lock them in ID order for concurrent moves.
-        tests.lockForContentChange(Math.min(sourceTest, targetTest)).orElseThrow();
-        if (!sourceTest.equals(targetTest)) {
-            tests.lockForContentChange(Math.max(sourceTest, targetTest)).orElseThrow();
-        }
+        Test firstLocked = tests.lockForContentChange(Math.min(sourceTest, targetTest)).orElseThrow();
+        boolean movedBetweenTests = !sourceTest.equals(targetTest);
+        Test secondLocked = movedBetweenTests
+                ? tests.lockForContentChange(Math.max(sourceTest, targetTest)).orElseThrow() : firstLocked;
         checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
         if (!Objects.equals(stored.getQuestionId(), option.getQuestion().getId())
                 || !Objects.equals(stored.getOptionText(), option.getOptionText())
                 || !Objects.equals(stored.getIsCorrect(), option.getIsCorrect())
                 || !Objects.equals(stored.getOrderIndex(), option.getOrderIndex())) {
             tests.clearValidation(sourceTest);
-            if (!sourceTest.equals(targetTest)) {
+            if (movedBetweenTests) {
                 tests.clearValidation(targetTest);
+                Test source = sourceTest.equals(firstLocked.getId()) ? firstLocked : secondLocked;
+                audit.recordOfficialTestEdit(user, source, "Answer option moved to another test");
             }
+            audit.recordOfficialTestEdit(user, option.getQuestion().getTest(), "Answer option updated");
         }
     }
 
@@ -91,6 +98,7 @@ public class AnswerOptionEventHandler {
     @HandleAfterCreate
     public void handleAnswerOptionPostCreate(AnswerOption option) {
         unmarkOtherCorrectOptions(option);
+        audit.recordOfficialTestEdit(CurrentUser.get(), option.getQuestion().getTest(), "Answer option added");
     }
 
     @HandleAfterSave
@@ -113,6 +121,7 @@ public class AnswerOptionEventHandler {
                 "AND attempt_id IN (SELECT attempt_id FROM answer_attempt WHERE selected_option_id = ?)",
                 option.getId(), option.getQuestion().getId(), option.getId());
         jdbc.update("UPDATE answer_attempt SET selected_option_id = NULL WHERE selected_option_id = ?", option.getId());
+        audit.recordOfficialTestEdit(CurrentUser.get(), option.getQuestion().getTest(), "Answer option deleted");
     }
 
     private void lockTest(Question question) {

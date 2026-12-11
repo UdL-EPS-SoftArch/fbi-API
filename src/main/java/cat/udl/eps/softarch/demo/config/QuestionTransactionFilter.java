@@ -32,8 +32,9 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
     private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final PathPatternRequestMatcher.Builder PATHS = PathPatternRequestMatcher.withDefaults();
     private static final RequestMatcher TEST_ITEM = PATHS.matcher("/tests/{id}");
-    private static final RequestMatcher AUDITED_BADGE_OR_REPORT = new OrRequestMatcher(
-            PATHS.matcher("/badges"), PATHS.matcher("/badges/{id}"), PATHS.matcher("/reports/{id}"));
+    private static final RequestMatcher AUDITED_RESOURCES = new OrRequestMatcher(
+            PATHS.matcher("/badges"), PATHS.matcher("/badges/{id}"), PATHS.matcher("/reports/{id}"),
+            PATHS.matcher("/subjects/{id}"));
     private static final RequestMatcher REVOKE_BADGE = PATHS.matcher(HttpMethod.DELETE, "/userBadges/{id}");
     private static final RequestMatcher LEADERBOARD_RESOURCES = new OrRequestMatcher(
             PATHS.matcher("/leaderboards"), PATHS.matcher("/leaderboards/{id}"));
@@ -71,7 +72,7 @@ public class QuestionTransactionFilter extends OncePerRequestFilter {
                 && path.matches("/testAttempts/[^/]+");
         boolean answerWrite = WRITE_METHODS.contains(request.getMethod())
                 && (path.equals("/answerAttempts") || path.matches("/answerAttempts/[^/]+"));
-        boolean auditedWrite = (WRITE_METHODS.contains(request.getMethod()) && AUDITED_BADGE_OR_REPORT.matches(request))
+        boolean auditedWrite = (WRITE_METHODS.contains(request.getMethod()) && AUDITED_RESOURCES.matches(request))
                 || REVOKE_BADGE.matches(request);
         return testWriteId(request) == null
                 && !questionWrite && !attemptUpdate && !reorder && !validation && !attemptCreate && !answerWrite

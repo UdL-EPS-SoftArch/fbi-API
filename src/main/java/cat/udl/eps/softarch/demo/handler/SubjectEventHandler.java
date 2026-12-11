@@ -1,9 +1,11 @@
 package cat.udl.eps.softarch.demo.handler;
 
+import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
 import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.repository.LeaderboardRepository;
 import cat.udl.eps.softarch.demo.repository.SubjectRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
@@ -11,18 +13,22 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Objects;
+
 @Component
 @RepositoryEventHandler
 public class SubjectEventHandler {
     final SubjectRepository subjectRepository;
     final TestRepository testRepository;
     final LeaderboardRepository leaderboardRepository;
+    private final AuditLogService audit;
 
     public SubjectEventHandler(SubjectRepository subjectRepository, TestRepository testRepository,
-                               LeaderboardRepository leaderboardRepository) {
+                               LeaderboardRepository leaderboardRepository, AuditLogService audit) {
         this.subjectRepository = subjectRepository;
         this.testRepository = testRepository;
         this.leaderboardRepository = leaderboardRepository;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
@@ -42,6 +48,12 @@ public class SubjectEventHandler {
         if (subject.getName() != null
                 && subjectRepository.existsByNameIgnoreCaseAndIdNot(subject.getName(), subject.getId())) {
             throw nameAlreadyInUse();
+        }
+        Subject stored = subjectRepository.findStoredSubject(subject.getId()).orElseThrow();
+        if (!Objects.equals(stored.getName(), subject.getName())
+                || !Objects.equals(stored.getDescription(), subject.getDescription())
+                || stored.isActive() != subject.isActive()) {
+            audit.record(CurrentUser.get(), Action.SUBJECT_UPDATED, subject, "Subject updated");
         }
     }
 

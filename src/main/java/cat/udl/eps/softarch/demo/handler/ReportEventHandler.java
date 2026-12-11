@@ -3,12 +3,15 @@ package cat.udl.eps.softarch.demo.handler;
 import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
 import cat.udl.eps.softarch.demo.domain.Report;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.data.rest.core.annotation.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 
@@ -17,10 +20,12 @@ import java.time.Instant;
 public class ReportEventHandler {
     final RateLimitService rateLimitService;
     private final AuditLogService audit;
+    private final ReportRepository reports;
 
-    public ReportEventHandler(RateLimitService rateLimitService, AuditLogService audit) {
+    public ReportEventHandler(RateLimitService rateLimitService, AuditLogService audit, ReportRepository reports) {
         this.rateLimitService = rateLimitService;
         this.audit = audit;
+        this.reports = reports;
     }
 
     @HandleBeforeCreate
@@ -38,13 +43,20 @@ public class ReportEventHandler {
         if (user.getRole() != User.Role.ADMIN) {
             throw new AccessDeniedException("Only administrators can manage reports");
         }
-        if ((report.getStatus() == Report.Status.RESOLVED || report.getStatus() == Report.Status.DISMISSED)
-                && report.getResolvedAt() == null) {
+        Report.Status previous = reports.findStoredStatus(report.getId()).orElseThrow();
+        if (isClosed(previous) && report.getStatus() != previous) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A closed report cannot change status");
+        }
+        if (!isClosed(previous) && isClosed(report.getStatus())) {
             report.setResolvedBy(user);
             report.setResolvedAt(Instant.now());
             audit.record(user, Action.REPORT_CLOSED, report,
                     report.getStatus() == Report.Status.RESOLVED ? "Report resolved" : "Report dismissed");
         }
+    }
+
+    private boolean isClosed(Report.Status status) {
+        return status == Report.Status.RESOLVED || status == Report.Status.DISMISSED;
     }
 
     @HandleBeforeLinkSave

@@ -9,8 +9,11 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 // Subjects are public: anyone can read them, only admins modify them (see SubjectEventHandler)
 @RepositoryRestResource
@@ -32,5 +35,11 @@ public interface SubjectRepository extends CrudRepository<Subject, Long>, Paging
 
     // Internal use only (SubjectEventHandler): is the name used by any other subject?
     @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT s FROM Subject s WHERE s.id = :id")
+    Optional<Subject> findStoredSubject(@Param("id") Long id);
 }

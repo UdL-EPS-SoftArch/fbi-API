@@ -1,8 +1,12 @@
 package cat.udl.eps.softarch.demo.steps;
 
+import cat.udl.eps.softarch.demo.config.OfficialRetakeBackfill;
+import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
@@ -24,11 +28,16 @@ public class RetakeOfficialTestStepDefs {
 
     private final StepDefs steps;
     private final SubjectLeaderboardParticipationStepDefs participation;
+    private final JdbcTemplate jdbc;
+    private final OfficialRetakeBackfill backfill;
     private URI retake;
 
-    public RetakeOfficialTestStepDefs(StepDefs steps, SubjectLeaderboardParticipationStepDefs participation) {
+    public RetakeOfficialTestStepDefs(StepDefs steps, SubjectLeaderboardParticipationStepDefs participation,
+                                      JdbcTemplate jdbc, OfficialRetakeBackfill backfill) {
         this.steps = steps;
         this.participation = participation;
+        this.jdbc = jdbc;
+        this.backfill = backfill;
     }
 
     @When("the student opens the official exam")
@@ -81,6 +90,19 @@ public class RetakeOfficialTestStepDefs {
                 .map(attempt -> attempt.path("attemptId").asLong())
                 .toList();
         assertEquals(List.of(attemptId(alias)), changedAttempts);
+    }
+
+    @Given("the official exam submissions were stored before practice classification")
+    public void useLegacySubmissions() {
+        jdbc.update("""
+                UPDATE test_attempt SET official_retake = NULL, counts_for_leaderboard = true
+                WHERE id IN (?, ?)
+                """, attemptId("first result"), attemptId("practice result"));
+    }
+
+    @When("the application classifies existing official retakes")
+    public void backfillRetakes() {
+        backfill.run(new DefaultApplicationArguments());
     }
 
     private long attemptId(String alias) {

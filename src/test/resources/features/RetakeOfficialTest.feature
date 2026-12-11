@@ -81,3 +81,10 @@ Feature: Retake a completed official test for practice
     When I read the current rankings for period closure
     Then all rankings for period closure are empty
     And the official exam submissions appear in history under their respective types
+
+  Scenario: Existing retakes are classified when the application starts
+    Given "student" submits "Official exam" with correct answers to questions "1, 2, 3, 4, 5" as "practice result"
+    And the official exam submissions were stored before practice classification
+    When the application classifies existing official retakes
+    Then the official exam submissions appear in history under their respective types
+    And the official exam progress shows 2 attempts with a best score of 8 and a leaderboard score of 5

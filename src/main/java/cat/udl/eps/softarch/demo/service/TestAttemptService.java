@@ -12,6 +12,7 @@ import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
+import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
@@ -38,16 +39,19 @@ public class TestAttemptService {
     private final AnswerOptionRepository answerOptionRepository;
     private final AnswerAttemptRepository answerAttemptRepository;
     private final TestRepository testRepository;
+    private final TestAttemptRepository attempts;
     private final LeaderboardPeriodService periods;
 
     public TestAttemptService(QuestionRepository questionRepository,
                               AnswerOptionRepository answerOptionRepository,
                               AnswerAttemptRepository answerAttemptRepository,
-                              TestRepository testRepository, LeaderboardPeriodService periods) {
+                              TestRepository testRepository, TestAttemptRepository attempts,
+                              LeaderboardPeriodService periods) {
         this.questionRepository = questionRepository;
         this.answerOptionRepository = answerOptionRepository;
         this.answerAttemptRepository = answerAttemptRepository;
         this.testRepository = testRepository;
+        this.attempts = attempts;
         this.periods = periods;
     }
 
@@ -63,6 +67,9 @@ public class TestAttemptService {
         if (isRegularStudentOfficialAttempt(attempt)) {
             // Withdrawn official tests can also count later if they are republished.
             periods.lockActivePeriod();
+            // A second attempt can have started before the first one was submitted.
+            attempt.setOfficialRetake(attempts.hasOfficialSubmission(
+                    attempt.getUser().getId(), testId, attempt.getId()));
         }
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 
@@ -342,6 +349,7 @@ public class TestAttemptService {
      */
     private boolean isEligibleForLeaderboard(TestAttempt attempt) {
         return isRegularStudentOfficialAttempt(attempt)
+                && !Boolean.TRUE.equals(attempt.getOfficialRetake())
                 && attempt.getTest().getStatus() == Test.Status.PUBLISHED
                 && Boolean.TRUE.equals(attempt.getTest().getIsPublic());
     }

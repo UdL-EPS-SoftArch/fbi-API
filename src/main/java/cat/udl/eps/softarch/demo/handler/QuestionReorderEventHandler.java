@@ -7,6 +7,7 @@ import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
+import cat.udl.eps.softarch.demo.service.AuditLogService;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,10 +24,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class QuestionReorderEventHandler {
     private final QuestionRepository questions;
     private final TestRepository tests;
+    private final AuditLogService audit;
 
-    public QuestionReorderEventHandler(QuestionRepository questions, TestRepository tests) {
+    public QuestionReorderEventHandler(QuestionRepository questions, TestRepository tests, AuditLogService audit) {
         this.questions = questions;
         this.tests = tests;
+        this.audit = audit;
     }
 
     @HandleBeforeCreate
@@ -55,6 +58,7 @@ public class QuestionReorderEventHandler {
         }
         if (!ids.equals(existing.stream().map(Question::getId).toList())) {
             tests.clearValidation(test.getId());
+            audit.recordOfficialTestEdit(user, test, "Questions reordered");
         }
         for (int index = 0; index < ids.size(); index++) {
             byId.get(ids.get(index)).setOrderIndex(index);

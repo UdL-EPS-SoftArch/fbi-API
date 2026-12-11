@@ -41,5 +41,11 @@ public interface SubjectRepository extends CrudRepository<Subject, Long>, Paging
 
     // Internal use only (SubjectEventHandler): is the name used by any other subject?
     @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT s FROM Subject s WHERE s.id = :id")
+    Optional<Subject> findStoredSubject(@Param("id") Long id);
 }

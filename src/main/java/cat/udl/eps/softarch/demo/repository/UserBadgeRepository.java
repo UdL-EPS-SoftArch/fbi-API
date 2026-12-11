@@ -41,6 +41,10 @@ public interface UserBadgeRepository extends CrudRepository<UserBadge, Long>, Pa
     @Query("SELECT b FROM UserBadge ub JOIN ub.badge b WHERE ub.user.id = :userId AND ub.isVisible = true ORDER BY b.name")
     List<Badge> findVisibleProfileBadges(@Param("userId") Long userId);
 
+    @RestResource(exported = false)
+    @Query("SELECT ub.badge.id FROM UserBadge ub WHERE ub.user.id = :userId")
+    List<Long> findOwnedBadgeIds(@Param("userId") Long userId);
+
     /** Values as stored in the database (never the entity merged with the request body). */
     interface UserBadgeSnapshot {
         String getOwnerUsername();

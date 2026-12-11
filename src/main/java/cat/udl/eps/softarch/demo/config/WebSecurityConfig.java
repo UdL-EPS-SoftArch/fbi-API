@@ -123,9 +123,11 @@ public class WebSecurityConfig {
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/studentParticipation")),
                 auditRoutes);
-        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, audit);
+        var sharedOperations = new SharedAdministrativeOperation(officialTest, officialQuestion);
+        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, sharedOperations, audit);
 
-        http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
+        http.addFilterBefore(new OfficialContentAuthorizationFilter(sharedOperations), AuthorizationFilter.class)
+            .addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
             .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
@@ -237,23 +239,24 @@ public class WebSecurityConfig {
     }
 
     private static Function<RequestAuthorizationContext, Optional<Long>> referenceId(String parameter) {
-        return context -> {
-            String reference = context.getRequest().getParameter(parameter);
-            if (reference == null) {
+        return context -> resourceReferenceId(context.getRequest().getParameter(parameter));
+    }
+
+    static Optional<Long> resourceReferenceId(String reference) {
+        if (reference == null) {
+            return Optional.empty();
+        }
+        try {
+            String path = URI.create(reference).getPath();
+            if (path == null) {
                 return Optional.empty();
             }
-            try {
-                String path = URI.create(reference).getPath();
-                if (path == null) {
-                    return Optional.empty();
-                }
-                // Data REST also resolves an entity reference from the last path segment of its URI.
-                String[] segments = path.split("/");
-                return segments.length < 2 ? Optional.empty() : parseId(segments[segments.length - 1]);
-            } catch (IllegalArgumentException ex) {
-                return Optional.empty();
-            }
-        };
+            // Data REST also resolves an entity reference from the last path segment of its URI.
+            String[] segments = path.split("/");
+            return segments.length < 2 ? Optional.empty() : parseId(segments[segments.length - 1]);
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
     }
 
     private static Optional<Long> parseId(String value) {

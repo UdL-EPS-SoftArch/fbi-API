@@ -35,9 +35,9 @@ public class BadgeService {
     public enum RequirementType {
         /** Number of different official tests completed. */
         OFFICIAL_TESTS_COMPLETED,
-        /** Number of official tests with a perfect attempt (every question correct). */
+        /** Number of official tests with a perfect first submission (every question correct). */
         PERFECT_SCORES,
-        /** Sum of the best score obtained in each official test. */
+        /** Sum of first submission scores for official tests. */
         OFFICIAL_SCORE_TOTAL
     }
 

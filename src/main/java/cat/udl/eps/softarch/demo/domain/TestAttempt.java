@@ -86,6 +86,14 @@ public class TestAttempt extends UriEntity<Long> {
     @JsonSerialize(using = CountsForLeaderboardSerializer.class)
     private Boolean countsForLeaderboard = false;
 
+    // Null on rows created before official retakes were tracked.
+    @JsonIgnore
+    private Boolean officialRetake = false;
+
+    public boolean contributesToLeaderboard() {
+        return Boolean.TRUE.equals(countsForLeaderboard) && !Boolean.TRUE.equals(officialRetake) && !isWithdrawn();
+    }
+
     /** The test is withdrawn: the results are kept, but they do not count (US-EST-37). */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public boolean isWithdrawn() {
@@ -94,7 +102,7 @@ public class TestAttempt extends UriEntity<Long> {
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public boolean isPractice() {
-        return test != null && test.getTestType() == Test.TestType.CUSTOM;
+        return Boolean.TRUE.equals(officialRetake) || (test != null && test.getTestType() == Test.TestType.CUSTOM);
     }
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)

@@ -27,6 +27,6 @@ public interface TestHistoryProjection {
     @Value("#{target.test.status.name() == 'WITHDRAWN'}")
     boolean isWithdrawn();
 
-    @Value("#{target.test.status.name() != 'WITHDRAWN' && target.countsForLeaderboard == true}")
+    @Value("#{target.contributesToLeaderboard()}")
     boolean getCountsForLeaderboard();
 }

@@ -65,6 +65,8 @@ public class TestAttemptEventHandler {
         tests.lockForContentChange(test.getId()).orElseThrow();
         TestRepository.TestSnapshot storedTest = tests.findSnapshotById(test.getId()).orElseThrow();
         checkAvailable(storedTest, user, admin);
+        attempt.setOfficialRetake(!admin && storedTest.getTestType() == Test.TestType.OFFICIAL
+                && testAttemptRepository.hasOfficialSubmission(user.getId(), test.getId(), null));
         var testQuestions = questions.listByTestId(test.getId());
         testAttemptService.recordSnapshot(attempt, testQuestions);
         attempt.setQuestionIds(new java.util.ArrayList<>(testQuestions.stream().map(q -> q.getId()).toList()));
@@ -122,7 +124,8 @@ public class TestAttemptEventHandler {
     public void handleTestAttemptPostSave(TestAttempt attempt) {
         var request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
         if ("completed".equals(request.getAttribute(QuestionTransactionFilter.SUBMISSION_RETRY))
-                || attempt.getStatus() != TestAttempt.Status.SUBMITTED) {
+                || attempt.getStatus() != TestAttempt.Status.SUBMITTED
+                || Boolean.TRUE.equals(attempt.getOfficialRetake())) {
             return;
         }
         if (Boolean.TRUE.equals(attempt.getCountsForLeaderboard())) {

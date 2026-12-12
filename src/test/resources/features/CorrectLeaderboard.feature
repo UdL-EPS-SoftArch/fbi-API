@@ -130,7 +130,7 @@ Feature: Correct a leaderboard affected by an error
     And exactly one new active leaderboard period starts when the remembered period ends
     When the administrator changes participation test "History exam" to "WITHDRAWN"
     Then The response code is 200
-    When "student" submits "Official exam" with correct answers to questions "1" as "current result"
+    When "custom-only" submits "Official exam" with correct answers to questions "1" as "current result"
     And I login as "admin" with password "password"
     And I request a REGRADE correction with option 2 of question 1 and confirmation ""
     Then The response code is 409
@@ -154,9 +154,9 @@ Feature: Correct a leaderboard affected by an error
       | History     | custom-only | 1 | 2   |
     When I read the current rankings for period closure
     Then the rankings for period closure contain
-      | leaderboard | student | rank | score |
-      | Global      | student | 1    | 5     |
-      | Maths       | student | 1    | 5     |
+      | leaderboard | student     | rank | score |
+      | Global      | custom-only | 1    | 5     |
+      | Maths       | custom-only | 1    | 5     |
     When I request an annulment of question 1
     Then The response code is 409
     When "custom-only" submits the official exam with option 2 of question 1 as "future result"

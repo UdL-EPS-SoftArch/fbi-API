@@ -34,7 +34,10 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         AND (:subject IS NULL OR s = :subject)
         AND (:#{#from == null} = true OR a.submittedAt >= :from)
         AND (:#{#to == null} = true OR a.submittedAt <= :to)
-        AND (:#{#type == null} = true OR t.testType = :#{#type?.getTestType()})
+        AND (:#{#type == null} = true
+            OR (:#{#type?.name() == 'OFFICIAL'} = true AND t.testType = 'OFFICIAL'
+                AND COALESCE(a.officialRetake, false) = false)
+            OR (:#{#type?.name() == 'PRACTICE'} = true AND (t.testType = 'CUSTOM' OR a.officialRetake = true)))
         """;
 
     String STATISTICS_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parse(#from, #to)";
@@ -61,18 +64,7 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     String PARTICIPATION_RANGE = "T(cat.udl.eps.softarch.demo.repository.GeneralStatisticsRange).parseOptional(#from, #to)";
 
     enum HistoryType {
-        OFFICIAL(Test.TestType.OFFICIAL),
-        PRACTICE(Test.TestType.CUSTOM);
-
-        private final Test.TestType testType;
-
-        HistoryType(Test.TestType testType) {
-            this.testType = testType;
-        }
-
-        public Test.TestType getTestType() {
-            return testType;
-        }
+        OFFICIAL, PRACTICE
     }
 
     @Override
@@ -244,6 +236,7 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
                     WHERE first.test.id = t.id AND first.user.username = ?#{authentication.name}
                       AND first.countsForLeaderboard = true AND first.status = 'SUBMITTED'
                       AND first.attemptType = 'REGULAR' AND first.test.status = 'PUBLISHED'
+                      AND COALESCE(first.officialRetake, false) = false
                       AND first.test.isPublic = true
                       AND NOT EXISTS (SELECT period FROM LeaderboardPeriod period
                                       WHERE period.endsAt IS NULL AND period.startsAt IS NOT NULL
@@ -263,6 +256,16 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
 
     @RestResource(exported = false)
     long countByUserAndTest(User user, Test test);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT COUNT(a) > 0 FROM TestAttempt a
+        WHERE a.user.id = :userId AND a.test.id = :testId
+          AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+          AND (:excludedId IS NULL OR a.id <> :excludedId)
+        """)
+    boolean hasOfficialSubmission(@Param("userId") Long userId, @Param("testId") Long testId,
+                                  @Param("excludedId") Long excludedId);
 
     /** Attempts of any user, type and status: a test with at least one cannot be deleted (US-EST-09). */
     @RestResource(exported = false)
@@ -306,11 +309,29 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     List<TestAttempt> listSubmittedByTestId(@Param("testId") Long testId);
 
     @RestResource(exported = false)
+    @Modifying
+    @Query("""
+        UPDATE TestAttempt a SET a.officialRetake = true
+        WHERE a.attemptType = 'REGULAR' AND a.test.testType = 'OFFICIAL'
+          AND a.officialRetake IS NULL AND a.status IN ('SUBMITTED', 'IN_PROGRESS')
+          AND EXISTS (
+              SELECT 1 FROM TestAttempt earlier
+              WHERE earlier.user = a.user AND earlier.test = a.test AND earlier.id <> a.id
+                AND earlier.status = 'SUBMITTED' AND earlier.attemptType = 'REGULAR'
+                AND COALESCE(earlier.officialRetake, false) = false
+                AND (a.status = 'IN_PROGRESS' OR earlier.submittedAt < a.submittedAt
+                     OR (earlier.submittedAt IS NULL AND a.submittedAt IS NOT NULL)
+                     OR (earlier.submittedAt IS NOT DISTINCT FROM a.submittedAt AND earlier.id < a.id)))
+        """)
+    int classifyExistingOfficialRetakes();
+
+    @RestResource(exported = false)
     @Modifying(flushAutomatically = true)
     @Query("UPDATE TestAttempt a SET a.countsForLeaderboard = true " +
            "WHERE a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
            "AND a.user.role = 'STUDENT' AND a.test.testType = 'OFFICIAL' " +
            "AND a.test.status = 'PUBLISHED' AND a.test.isPublic = true " +
+           "AND COALESCE(a.officialRetake, false) = false " +
            "AND (a.countsForLeaderboard = false OR a.countsForLeaderboard IS NULL)")
     void restoreEligibleAttempts();
 
@@ -324,6 +345,7 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
            "SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject s " +
            "WHERE a.countsForLeaderboard = true AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
            "AND t.testType = 'OFFICIAL' AND t.status = 'PUBLISHED' AND t.isPublic = true AND u.role = 'STUDENT' " +
+           "AND COALESCE(a.officialRetake, false) = false " +
            "AND " + IN_ACTIVE_PERIOD;
 
     /** Eligible submissions in the active period. */
@@ -340,13 +362,15 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     @Query("SELECT DISTINCT t FROM TestAttempt a JOIN a.test t JOIN FETCH t.subject " +
            "WHERE a.user.id = :userId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
-           "AND t.testType = 'OFFICIAL' AND t.status = 'WITHDRAWN' AND " + IN_ACTIVE_PERIOD)
+           "AND t.testType = 'OFFICIAL' AND t.status = 'WITHDRAWN' " +
+           "AND COALESCE(a.officialRetake, false) = false AND " + IN_ACTIVE_PERIOD)
     List<Test> listWithdrawnOfficialTestsSubmittedBy(@Param("userId") Long userId);
 
     @RestResource(exported = false)
     @Query("""
         SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
         WHERE t.id = :testId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+          AND COALESCE(a.officialRetake, false) = false
           AND EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.id = :periodId
             AND (p.startsAt IS NULL OR a.submittedAt >= p.startsAt)
             AND (p.endsAt IS NULL OR a.submittedAt IS NULL OR a.submittedAt < p.endsAt))
@@ -354,6 +378,7 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         """)
     List<TestAttempt> listCorrectionAttempts(@Param("testId") Long testId, @Param("periodId") Long periodId);
 
+    // Reconstruct older closed periods from their original eligibility flags.
     @RestResource(exported = false)
     @Query("""
         SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
@@ -375,10 +400,10 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
         """)
     List<TestAttempt> listFrozenRankingAttempts(@Param("periodId") Long periodId);
 
-    /** Regular submitted attempts of a user on official tests (badge evaluation, 2.4.6). */
+    /** First submitted attempts of a user on official tests (badge evaluation, 2.4.6). */
     @RestResource(exported = false)
     @Query("SELECT a FROM TestAttempt a JOIN FETCH a.test t " +
            "WHERE a.user.id = :userId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
-           "AND t.testType = 'OFFICIAL'")
+           "AND t.testType = 'OFFICIAL' AND COALESCE(a.officialRetake, false) = false")
     List<TestAttempt> listSubmittedOfficialByUserId(@Param("userId") Long userId);
 }

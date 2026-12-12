@@ -201,6 +201,11 @@ public class SubjectLeaderboardParticipationStepDefs {
         return submittedAttempts.get(alias).uri();
     }
 
+    ResultActions asAttemptOwner(String alias, MockHttpServletRequestBuilder request) throws Exception {
+        return steps.mockMvc.perform(request.accept(MediaType.APPLICATION_JSON)
+                .with(httpBasic(submittedAttempts.get(alias).student().getUsername(), PASSWORD)));
+    }
+
     private Attempt startAttempt(User student, Test test) throws Exception {
         authentication.iLoginAsWithPassword(student.getUsername(), PASSWORD);
         String location = sendJson(post("/testAttempts"), Map.of("test", test.getUri()))
@@ -288,7 +293,7 @@ public class SubjectLeaderboardParticipationStepDefs {
         return publishedTests.get(test).correctOptions().get(number - 1).getQuestion();
     }
 
-    @After("@US-EST-05 or @US-EST-06 or @US-EST-26 or @US-EST-49 or @US-ADM-10 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27")
+    @After("@US-EST-05 or @US-EST-06 or @US-EST-26 or @US-EST-49 or @US-ADM-10 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27 or @US-ADM-31")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);

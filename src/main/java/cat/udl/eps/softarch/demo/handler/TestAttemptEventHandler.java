@@ -50,9 +50,10 @@ public class TestAttemptEventHandler {
         if (test == null) {
             return; // Rejected by @NotNull validation
         }
-        tests.lockForContentChange(test.getId()).orElseThrow();
+        Test lockedTest = tests.lockForContentChange(test.getId()).orElseThrow();
         TestRepository.TestSnapshot storedTest = tests.findSnapshotById(test.getId()).orElseThrow();
         checkAvailable(storedTest, user, admin);
+        attempt.setTestVersion(lockedTest.getOfficialVersion());
         if (!admin && testAttemptRepository.hasOpenRegularAttempt(user.getId(), test.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An attempt for this test is already in progress");
         }

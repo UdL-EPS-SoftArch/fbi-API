@@ -51,7 +51,7 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     @RestResource(exported = false)
     @Transactional
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE AnswerOption o SET o.isCorrect = false " +
+    @Query("UPDATE AnswerOption o SET o.isCorrect = false, o.version = o.version + 1 " +
            "WHERE o.question.id = :questionId AND o.id <> :keepId AND o.isCorrect = true")
     void unmarkOtherCorrectOptions(@Param("questionId") Long questionId, @Param("keepId") Long keepId);
 
@@ -62,6 +62,8 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
     void deleteAllOfTest(@Param("test") Test test);
 
     interface OptionSnapshot {
+        Long getPersistenceVersion();
+
         Long getQuestionId();
 
         Long getTestId();
@@ -79,7 +81,8 @@ public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Lon
 
     @RestResource(exported = false)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    @Query("SELECT q.id AS questionId, t.id AS testId, au.username AS testAuthorUsername, t.testType AS testType, " +
+    @Query("SELECT o.version AS persistenceVersion, q.id AS questionId, t.id AS testId, " +
+           "au.username AS testAuthorUsername, t.testType AS testType, " +
            "o.optionText AS optionText, o.isCorrect AS isCorrect, o.orderIndex AS orderIndex " +
            "FROM AnswerOption o JOIN o.question q JOIN q.test t LEFT JOIN t.author au WHERE o.id = :id")
     Optional<OptionSnapshot> findSnapshotById(@Param("id") Long id);

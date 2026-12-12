@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIdentityInfo;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.ObjectIdGenerators;
 import java.io.Serializable;
+import java.util.Objects;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
 import org.atteo.evo.inflector.English;
@@ -24,6 +25,10 @@ public abstract class UriEntity<ID extends Serializable> implements Persistable<
      */
     @Version
     private Long version;
+
+    public boolean hasPersistenceVersion(Long storedVersion) {
+        return Objects.equals(version, storedVersion);
+    }
 
     /**
      *  Method that builds the uri and returns it in string format.

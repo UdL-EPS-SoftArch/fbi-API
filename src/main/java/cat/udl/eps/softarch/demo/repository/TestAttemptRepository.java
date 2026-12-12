@@ -298,6 +298,25 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     long countByTest(Test test);
 
     @RestResource(exported = false)
+    long countByTestIdAndStatusAndAttemptType(Long testId, TestAttempt.Status status, TestAttempt.AttemptType type);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT COUNT(a) > 0 FROM TestAttempt a
+        LEFT JOIN a.gradingQuestions snapshot ON snapshot.questionId = :questionId
+        LEFT JOIN AnswerAttempt answer ON answer.attempt = a AND answer.question.id = :questionId
+        WHERE a.test.id = :testId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+          AND COALESCE(a.officialRetake, false) = false
+          AND ((snapshot.questionId IS NOT NULL AND COALESCE(snapshot.annulled, false) = false
+                AND (snapshot.correctOptionId IS NULL OR snapshot.correctOptionId <> :optionId)
+                AND (COALESCE(answer.selectedOption.id, snapshot.selectedOptionId) = :optionId
+                  OR COALESCE(answer.selectedOption.id, snapshot.selectedOptionId) = snapshot.correctOptionId))
+            OR (COALESCE(a.gradingSnapshotRecorded, false) = false AND answer.selectedOption IS NOT NULL))
+        """)
+    boolean hasResultsAffectedByAnswerKey(@Param("testId") Long testId, @Param("questionId") Long questionId,
+                                          @Param("optionId") Long optionId);
+
+    @RestResource(exported = false)
     @Query("SELECT a.test.id AS testId, COUNT(a) AS attemptCount FROM TestAttempt a "
             + "WHERE a.test.id IN :testIds GROUP BY a.test.id")
     List<AttemptCount> countByTestIds(@Param("testIds") List<Long> testIds);

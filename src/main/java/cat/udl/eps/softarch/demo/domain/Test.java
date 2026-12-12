@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.validator.constraints.Length;
 import org.springframework.data.annotation.CreatedDate;
@@ -27,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 @Entity
+@DynamicUpdate
 @EntityListeners(AuditingEntityListener.class)
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -50,6 +52,28 @@ public class Test extends UriEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    public static final long INITIAL_CONTENT_VERSION = 1L;
+
+    @JsonIgnore
+    private Long contentVersion;
+
+    @Transient
+    @EqualsAndHashCode.Exclude
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private OfficialTestEdit officialEdit;
+
+    @JsonProperty(value = "version", access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Long getOfficialVersion() {
+        return testType == TestType.OFFICIAL ? getContentVersion() : null;
+    }
+
+    @JsonIgnore
+    public long getContentVersion() {
+        return contentVersion == null ? INITIAL_CONTENT_VERSION : contentVersion;
+    }
 
     @NotNull
     @ManyToOne

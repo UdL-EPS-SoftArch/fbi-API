@@ -7,6 +7,7 @@ import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
+import cat.udl.eps.softarch.demo.service.ProfileAvatar;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
@@ -23,8 +24,11 @@ import java.util.List;
 @Component
 @RepositoryEventHandler
 public class ReportEventHandler {
-    /** Reasons for reporting a test or a question; platform reports keep their own (US-EST-33). */
+    /** Reasons for reporting a test or a question (US-EST-32). */
     static final List<String> CONTENT_REASONS = List.of("INCORRECT", "DUPLICATED", "INAPPROPRIATE", "OTHER");
+
+    /** Categories of a platform problem, a report without a test or question (US-EST-33). */
+    static final List<String> PLATFORM_CATEGORIES = List.of("BUG", "ACCOUNT", "OTHER");
 
     /** Request attribute set by ReportTargetFilter when the new report names a test or a question. */
     public static final String CONTENT_TARGET_REQUESTED = ReportEventHandler.class.getName() + ".contentTarget";
@@ -51,7 +55,21 @@ public class ReportEventHandler {
         } else if (contentTargetRequested()) {
             // The named test or question is not visible to the reporter, so it is not published
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only published tests can be reported");
+        } else {
+            checkPlatformProblem(report, user);
         }
+    }
+
+    /** Rules for a general platform problem (US-EST-33); see Rate-Limiting.md for the daily limit. */
+    private void checkPlatformProblem(Report report, User user) {
+        if (!PLATFORM_CATEGORIES.contains(report.getReason())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The category must be one of " + String.join(", ", PLATFORM_CATEGORIES));
+        }
+        ProfileAvatar.validateImage(report.getScreenshot(), "Screenshot",
+                Report.MAX_SCREENSHOT_BYTES, Report.MAX_SCREENSHOT_DATA_URI_LENGTH);
+        // Consumed last, so a rejected problem does not use up the daily allowance
+        rateLimitService.consume("platform-reports", user.getUsername());
     }
 
     private static boolean contentTargetRequested() {
@@ -62,6 +80,10 @@ public class ReportEventHandler {
 
     /** Rules for a report about a test or one of its questions (US-EST-32). */
     private void checkContentReport(Report report, User user) {
+        if (report.getPageUrl() != null || report.getScreenshot() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only platform problems can include a page URL or a screenshot");
+        }
         if (!CONTENT_REASONS.contains(report.getReason())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "The reason must be one of " + String.join(", ", CONTENT_REASONS));

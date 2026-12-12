@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Rate limits read from the {@code rate-limit} configuration prefix.
- * Rules are looked up by name: public, login, registration, recovery and reports.
+ * Rules are looked up by name: public, login, registration, recovery, reports and platform-reports.
  */
 @Data
 @Component

@@ -25,6 +25,10 @@ public class Report extends UriEntity<Long> {
         PENDING, IN_REVIEW, RESOLVED, DISMISSED
     }
 
+    public static final int MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+    // Base64 of the image plus the longest accepted "data:image/...;base64," header
+    public static final int MAX_SCREENSHOT_DATA_URI_LENGTH = ((MAX_SCREENSHOT_BYTES + 2) / 3) * 4 + 23;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -48,6 +52,15 @@ public class Report extends UriEntity<Long> {
     @Length(max = 2000)
     @Column(length = 2000)
     private String description;
+
+    // Platform problems only (US-EST-33): a proposed extension of REPORT, see Context-FBI.md section 4
+    @Length(max = 2000)
+    @Column(length = 2000)
+    private String pageUrl;
+
+    // PNG, JPEG or WebP data URI of up to 5 MB, stored like the profile picture
+    @Column(length = MAX_SCREENSHOT_DATA_URI_LENGTH)
+    private String screenshot;
 
     @NotNull
     @Enumerated(EnumType.STRING)

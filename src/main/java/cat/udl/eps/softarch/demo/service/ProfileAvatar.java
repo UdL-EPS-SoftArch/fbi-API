@@ -17,31 +17,39 @@ public final class ProfileAvatar {
     private ProfileAvatar() {}
 
     public static void validate(String avatar) {
-        if (avatar == null) {
+        validateImage(avatar, "Avatar", User.MAX_AVATAR_BYTES, User.MAX_AVATAR_DATA_URI_LENGTH);
+    }
+
+    /**
+     * Checks a base64 data URI holding a JPG, PNG or WebP image of at most maxBytes. Shared by the
+     * profile picture and the screenshot of a platform problem (US-EST-33).
+     */
+    public static void validateImage(String dataUri, String name, int maxBytes, int maxDataUriLength) {
+        if (dataUri == null) {
             return;
         }
-        if (avatar.length() > User.MAX_AVATAR_DATA_URI_LENGTH) {
-            throw tooLarge();
+        if (dataUri.length() > maxDataUriLength) {
+            throw tooLarge(name, maxBytes);
         }
-        int comma = avatar.indexOf(',');
-        String header = comma < 0 ? "" : avatar.substring(0, comma + 1).toLowerCase(Locale.ROOT);
+        int comma = dataUri.indexOf(',');
+        String header = comma < 0 ? "" : dataUri.substring(0, comma + 1).toLowerCase(Locale.ROOT);
         String format = switch (header) {
             case "data:image/jpeg;base64,", "data:image/jpg;base64," -> "JPEG";
             case "data:image/png;base64," -> "PNG";
             case "data:image/webp;base64," -> "WebP";
-            default -> throw invalidFormat();
+            default -> throw invalidFormat(name);
         };
-        byte[] image;
+        byte[] decoded;
         try {
-            image = Base64.getDecoder().decode(avatar.substring(comma + 1));
+            decoded = Base64.getDecoder().decode(dataUri.substring(comma + 1));
         } catch (IllegalArgumentException ex) {
-            throw invalidFormat();
+            throw invalidFormat(name);
         }
-        if (image.length > User.MAX_AVATAR_BYTES) {
-            throw tooLarge();
+        if (decoded.length > maxBytes) {
+            throw tooLarge(name, maxBytes);
         }
-        if (!(format.equals("WebP") ? isWebP(image) : hasImageHeader(image, format))) {
-            throw invalidFormat();
+        if (!(format.equals("WebP") ? isWebP(decoded) : hasImageHeader(decoded, format))) {
+            throw invalidFormat(name);
         }
     }
 
@@ -101,11 +109,13 @@ public final class ProfileAvatar {
         return new String(data.array(), offset, 4, StandardCharsets.US_ASCII);
     }
 
-    private static ResponseStatusException tooLarge() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Avatar must be at most 2 MB");
+    private static ResponseStatusException tooLarge(String name, int maxBytes) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                name + " must be at most " + maxBytes / (1024 * 1024) + " MB");
     }
 
-    private static ResponseStatusException invalidFormat() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Avatar must be a base64-encoded JPG, PNG or WebP image");
+    private static ResponseStatusException invalidFormat(String name) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                name + " must be a base64-encoded JPG, PNG or WebP image");
     }
 }

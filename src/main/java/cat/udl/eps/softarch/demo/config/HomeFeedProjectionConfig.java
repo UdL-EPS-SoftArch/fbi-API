@@ -7,6 +7,7 @@ import cat.udl.eps.softarch.demo.repository.CatalogTestProjection;
 import cat.udl.eps.softarch.demo.repository.ContentReportProjection;
 import cat.udl.eps.softarch.demo.repository.FeaturedTestProjection;
 import cat.udl.eps.softarch.demo.repository.LeaderboardSummaryProjection;
+import cat.udl.eps.softarch.demo.repository.MyBadgeProjection;
 import cat.udl.eps.softarch.demo.repository.MyReportProjection;
 import cat.udl.eps.softarch.demo.repository.PlatformProblemProjection;
 import cat.udl.eps.softarch.demo.repository.TestDetailProjection;
@@ -28,6 +29,7 @@ public class HomeFeedProjectionConfig implements RepositoryRestConfigurer {
         config.getProjectionConfiguration().addProjection(CatalogTestProjection.class);
         config.getProjectionConfiguration().addProjection(TestDetailProjection.class);
         config.getProjectionConfiguration().addProjection(TestHistoryProjection.class);
+        config.getProjectionConfiguration().addProjection(MyBadgeProjection.class);
         config.getProjectionConfiguration().addProjection(MyReportProjection.class);
         config.getProjectionConfiguration().addProjection(ContentReportProjection.class);
         config.getProjectionConfiguration().addProjection(PlatformProblemProjection.class);

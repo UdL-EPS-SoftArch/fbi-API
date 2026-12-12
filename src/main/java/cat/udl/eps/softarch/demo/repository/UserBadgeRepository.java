@@ -37,6 +37,11 @@ public interface UserBadgeRepository extends CrudRepository<UserBadge, Long>, Pa
     @Query("SELECT ub FROM UserBadge ub WHERE ub.user = :user AND (" + VISIBILITY_CLAUSE + ")")
     Page<UserBadge> findByUser(@Param("user") User user, Pageable pageable);
 
+    /** The authenticated user's earned badges, newest first (US-EST-27); served with the myBadge projection. */
+    @Query("SELECT ub FROM UserBadge ub WHERE ub.user.username = ?#{authentication.name} " +
+           "ORDER BY ub.earnedAt DESC, ub.id DESC")
+    Page<UserBadge> findMine(Pageable pageable);
+
     @RestResource(exported = false)
     @Query("SELECT b FROM UserBadge ub JOIN ub.badge b WHERE ub.user.id = :userId AND ub.isVisible = true ORDER BY b.name")
     List<Badge> findVisibleProfileBadges(@Param("userId") Long userId);

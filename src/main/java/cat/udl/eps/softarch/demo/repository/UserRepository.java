@@ -43,6 +43,11 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
   @RestResource(exported = false)
   Optional<User> findByIdForUpdate(@Param("id") Long id);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM User u WHERE u.id = :id AND u.role = 'STUDENT'")
+  @RestResource(exported = false)
+  Optional<User> findStudentForBadgeEvaluation(@Param("id") Long id);
+
   // Used for authentication (BasicUserDetailsService): must not be filtered
   @RestResource(exported = false)
   Optional<User> findByUsername(@Param("username") String username);

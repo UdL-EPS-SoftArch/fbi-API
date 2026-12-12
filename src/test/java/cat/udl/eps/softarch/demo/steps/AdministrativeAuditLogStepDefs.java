@@ -4,7 +4,9 @@ import cat.udl.eps.softarch.demo.domain.Badge;
 import cat.udl.eps.softarch.demo.domain.Report;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.repository.BadgeRepository;
+import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
+import cat.udl.eps.softarch.demo.repository.SubjectRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import io.cucumber.java.en.Given;
@@ -39,7 +41,9 @@ public class AdministrativeAuditLogStepDefs {
     private final StepDefs steps;
     private final TestRepository tests;
     private final BadgeRepository badges;
+    private final QuestionRepository questions;
     private final ReportRepository reports;
+    private final SubjectRepository subjects;
     private final UserRepository users;
     private final RecoveryTestConfiguration.MutableClock clock;
 
@@ -48,12 +52,15 @@ public class AdministrativeAuditLogStepDefs {
     private JsonNode originalEntry;
 
     public AdministrativeAuditLogStepDefs(StepDefs steps, TestRepository tests, BadgeRepository badges,
-                                          ReportRepository reports, UserRepository users,
+                                          QuestionRepository questions,
+                                          ReportRepository reports, SubjectRepository subjects, UserRepository users,
                                           RecoveryTestConfiguration.MutableClock clock) {
         this.steps = steps;
         this.tests = tests;
         this.badges = badges;
+        this.questions = questions;
         this.reports = reports;
+        this.subjects = subjects;
         this.users = users;
         this.clock = clock;
     }
@@ -61,6 +68,16 @@ public class AdministrativeAuditLogStepDefs {
     @Given("the audit target is test {string}")
     public void selectTest(String title) {
         target = findTest(title).getUri();
+    }
+
+    @Given("the audit target is subject {string}")
+    public void selectSubject(String name) {
+        target = subjects.findByName(name).getFirst().getUri();
+    }
+
+    @Given("the audit target is the first question of test {string}")
+    public void selectFirstQuestion(String title) {
+        target = questions.listByTestId(findTest(title).getId()).getFirst().getUri();
     }
 
     @Given("the audit target is test {string} already in status {string}")
@@ -91,7 +108,10 @@ public class AdministrativeAuditLogStepDefs {
 
     @When("I send audit operation {string} to {string} with body {string}")
     public void sendAuditOperation(String method, String path, String body) throws Exception {
-        String resolvedPath = "{target}".equals(path) ? target : path;
+        String resolvedPath = path.contains("{target}") ? path.replace("{target}", target) : path;
+        if (body.contains("{target}")) {
+            body = body.replace("{target}", target);
+        }
         send(HttpMethod.valueOf(method), resolvedPath, body, AuthenticationStepDefs.authenticate());
         if ("POST".equals(method) && "/badges".equals(path)
                 && steps.result.andReturn().getResponse().getStatus() == 201) {
@@ -170,6 +190,13 @@ public class AdministrativeAuditLogStepDefs {
         String targetRoute = operation.endsWith(" {target}")
                 ? operation.replace("{target}", target) : operation;
         findEntry("ACCESS_DENIED", actor, targetRoute);
+    }
+
+    @Then("the audit log contains no denied attempt to {string}")
+    public void expectNoDeniedAttempt(String operation) throws Exception {
+        assertFalse(entries(auditResponse()).stream()
+                .anyMatch(entry -> "ACCESS_DENIED".equals(entry.path("action").asString())
+                        && operation.equals(entry.path("target").asString())));
     }
 
     @Then("that audit entry has reason {string}")

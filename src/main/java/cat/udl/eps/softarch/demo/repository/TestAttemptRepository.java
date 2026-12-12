@@ -51,7 +51,7 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     // Older attempts can establish that a question was shown through an answer or the recorded order.
     String EVALUATED_QUESTION = """
         student.id IS NOT NULL AND (
-            snapshot.questionId IS NOT NULL
+            (snapshot.questionId IS NOT NULL AND COALESCE(snapshot.annulled, false) = false)
             OR (COALESCE(submission.gradingSnapshotRecorded, false) = false AND (
                 answer.id IS NOT NULL
                 OR (submission.questionOrderRecorded = true AND q.id MEMBER OF submission.questionIds)
@@ -227,6 +227,37 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
                                                   @Param("orderBy") String orderBy,
                                                   @Param("direction") String direction);
 
+    /**
+     * Personal best and submitted attempts per test of the authenticated user (US-EST-35), optionally for one
+     * test. The leaderboard score is that of the first attempt the leaderboard uses (see LeaderboardService).
+     */
+    @RestResource(path = "myProgress", rel = "myProgress")
+    @PreAuthorize("isAuthenticated()")
+    @Query("""
+        SELECT new cat.udl.eps.softarch.demo.repository.MyProgress(
+            CAST(json_arrayagg(json_object('testId': p.testId, 'title': p.title, 'testType': p.testType,
+                'attempts': p.attempts, 'best': p.best, 'leaderboard': p.leaderboard)) AS String))
+        FROM (
+            SELECT t.id AS testId, t.title AS title, CAST(t.testType AS String) AS testType,
+                   COUNT(a.id) AS attempts, MAX(a.score) AS best,
+                   (SELECT first.score FROM TestAttempt first
+                    WHERE first.test.id = t.id AND first.user.username = ?#{authentication.name}
+                      AND first.countsForLeaderboard = true AND first.status = 'SUBMITTED'
+                      AND first.attemptType = 'REGULAR' AND first.test.status = 'PUBLISHED'
+                      AND first.test.isPublic = true
+                      AND NOT EXISTS (SELECT period FROM LeaderboardPeriod period
+                                      WHERE period.endsAt IS NULL AND period.startsAt IS NOT NULL
+                                        AND (first.submittedAt IS NULL OR first.submittedAt < period.startsAt))
+                    ORDER BY first.submittedAt, first.id
+                    FETCH FIRST 1 ROW ONLY) AS leaderboard
+            FROM TestAttempt a JOIN a.test t
+            WHERE a.user.username = ?#{authentication.name} AND a.status = 'SUBMITTED'
+                AND (:test IS NULL OR t = :test)
+            GROUP BY t.id, t.title, t.testType
+        ) p
+        """)
+    MyProgress findMyProgress(@Param("test") Test test);
+
     @Query("SELECT a FROM TestAttempt a WHERE a.test = :test AND (" + OWNERSHIP_CLAUSE + ")")
     Page<TestAttempt> findByTest(@Param("test") Test test, Pageable pageable);
 
@@ -236,6 +267,17 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     /** Attempts of any user, type and status: a test with at least one cannot be deleted (US-EST-09). */
     @RestResource(exported = false)
     long countByTest(Test test);
+
+    @RestResource(exported = false)
+    @Query("SELECT a.test.id AS testId, COUNT(a) AS attemptCount FROM TestAttempt a "
+            + "WHERE a.test.id IN :testIds GROUP BY a.test.id")
+    List<AttemptCount> countByTestIds(@Param("testIds") List<Long> testIds);
+
+    interface AttemptCount {
+        Long getTestId();
+        long getAttemptCount();
+    }
+
     /** Whether the test has results that can count in a leaderboard (US-ADM-09). */
     @RestResource(exported = false)
     @Query("SELECT COUNT(a) > 0 FROM TestAttempt a " +
@@ -300,6 +342,38 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
            "WHERE a.user.id = :userId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
            "AND t.testType = 'OFFICIAL' AND t.status = 'WITHDRAWN' AND " + IN_ACTIVE_PERIOD)
     List<Test> listWithdrawnOfficialTestsSubmittedBy(@Param("userId") Long userId);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
+        WHERE t.id = :testId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+          AND EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.id = :periodId
+            AND (p.startsAt IS NULL OR a.submittedAt >= p.startsAt)
+            AND (p.endsAt IS NULL OR a.submittedAt IS NULL OR a.submittedAt < p.endsAt))
+        ORDER BY u.id, a.submittedAt, a.id
+        """)
+    List<TestAttempt> listCorrectionAttempts(@Param("testId") Long testId, @Param("periodId") Long periodId);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
+        WHERE a.countsForLeaderboard = true AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+          AND t.testType = 'OFFICIAL' AND t.status = 'PUBLISHED' AND t.isPublic = true AND u.role = 'STUDENT'
+          AND EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.id = :periodId
+            AND (p.startsAt IS NULL OR a.submittedAt >= p.startsAt)
+            AND (a.submittedAt IS NULL OR a.submittedAt < p.endsAt))
+        ORDER BY u.id, t.id, a.submittedAt, a.id
+        """)
+    List<TestAttempt> listLegacyRankingAttempts(@Param("periodId") Long periodId);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject
+        WHERE a.id IN (SELECT frozenId FROM LeaderboardPeriod p JOIN p.rankingAttemptIds frozenId
+                       WHERE p.id = :periodId)
+        ORDER BY u.id, t.id, a.submittedAt, a.id
+        """)
+    List<TestAttempt> listFrozenRankingAttempts(@Param("periodId") Long periodId);
 
     /** Regular submitted attempts of a user on official tests (badge evaluation, 2.4.6). */
     @RestResource(exported = false)

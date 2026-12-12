@@ -25,11 +25,14 @@ final class AdministrativeDenialAuditFilter extends OncePerRequestFilter impleme
     private static final Logger LOG = LoggerFactory.getLogger(AdministrativeDenialAuditFilter.class);
 
     private final RequestMatcher administrativeRoutes;
+    private final SharedAdministrativeOperation sharedOperation;
     private final AuditLogService audit;
     private final AccessDeniedHandler defaultHandler = new AccessDeniedHandlerImpl();
 
-    AdministrativeDenialAuditFilter(RequestMatcher administrativeRoutes, AuditLogService audit) {
+    AdministrativeDenialAuditFilter(RequestMatcher administrativeRoutes, SharedAdministrativeOperation sharedOperation,
+                                     AuditLogService audit) {
         this.administrativeRoutes = administrativeRoutes;
+        this.sharedOperation = sharedOperation;
         this.audit = audit;
     }
 
@@ -51,13 +54,14 @@ final class AdministrativeDenialAuditFilter extends OncePerRequestFilter impleme
             return;
         }
         try {
-            if (request.getAttribute(ROLE_DENIAL) == null && !administrativeRoutes.matches(request)) {
+            String path = request.getRequestURI().substring(request.getContextPath().length());
+            if (request.getAttribute(ROLE_DENIAL) == null && !administrativeRoutes.matches(request)
+                    && !(status == HttpServletResponse.SC_UNAUTHORIZED && sharedOperation.matches(request))) {
                 return;
             }
             var authentication = SecurityContextHolder.getContext().getAuthentication();
             String actor = authentication != null && authentication.getPrincipal() instanceof User user
                     ? user.getUsername() : "anonymous";
-            String path = request.getRequestURI().substring(request.getContextPath().length());
             audit.recordDenied(actor, request.getMethod() + " " + path, "Administrative access denied (HTTP " + status + ")");
         } catch (DataAccessException | PersistenceException | TransactionException exception) {
             LOG.error("Could not persist an administrative access denial", exception);

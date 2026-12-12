@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Automatic grading of a submitted attempt (2.4.3) and leaderboard eligibility (2.4.2).
@@ -37,15 +38,17 @@ public class TestAttemptService {
     private final AnswerOptionRepository answerOptionRepository;
     private final AnswerAttemptRepository answerAttemptRepository;
     private final TestRepository testRepository;
+    private final LeaderboardPeriodService periods;
 
     public TestAttemptService(QuestionRepository questionRepository,
                               AnswerOptionRepository answerOptionRepository,
                               AnswerAttemptRepository answerAttemptRepository,
-                              TestRepository testRepository) {
+                              TestRepository testRepository, LeaderboardPeriodService periods) {
         this.questionRepository = questionRepository;
         this.answerOptionRepository = answerOptionRepository;
         this.answerAttemptRepository = answerAttemptRepository;
         this.testRepository = testRepository;
+        this.periods = periods;
     }
 
     /**
@@ -55,9 +58,13 @@ public class TestAttemptService {
      */
     @Transactional
     public void submit(TestAttempt attempt) {
-        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         Long testId = attempt.getTest().getId();
         testRepository.lockForContentChange(testId).orElseThrow();
+        if (isRegularStudentOfficialAttempt(attempt)) {
+            // Withdrawn official tests can also count later if they are republished.
+            periods.lockActivePeriod();
+        }
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 
         List<Question> currentQuestions = questionRepository.listByTestId(testId);
         Map<Long, Question> questionsById = new HashMap<>();
@@ -85,22 +92,19 @@ public class TestAttemptService {
         int unanswered = 0;
         for (AttemptQuestion snapshot : gradingQuestions) {
             AnswerAttempt answer = answers.get(snapshot.getQuestionId());
-            Long selectedId = answer != null && answer.getSelectedOption() != null
-                    ? answer.getSelectedOption().getId() : snapshot.getSelectedOptionId();
+            Long selectedId = selection(answer, snapshot);
             if (answer == null && questionsById.containsKey(snapshot.getQuestionId())) {
                 answer = new AnswerAttempt();
                 answer.setAttempt(attempt);
                 answer.setQuestion(questionsById.get(snapshot.getQuestionId()));
             }
-            boolean isCorrect = isCorrect(selectedId, snapshot.getCorrectOptionId());
-            int points = isCorrect && snapshot.getQuestionScore() != null ? snapshot.getQuestionScore() : 0;
-            score += points;
-            if (selectedId == null) unanswered++;
-            else if (isCorrect) correct++;
-            else incorrect++;
+            Grade grade = grade(snapshot, selectedId);
+            score += grade.score();
+            correct += grade.correct();
+            incorrect += grade.incorrect();
+            unanswered += grade.unanswered();
             if (answer != null) {
-                answer.setIsCorrect(isCorrect);
-                answer.setAwardedScore(BigDecimal.valueOf(points));
+                gradeAnswer(answer, grade);
                 if (selectedId == null) answer.setAnsweredAt(null);
                 answerAttemptRepository.save(answer);
             }
@@ -132,8 +136,10 @@ public class TestAttemptService {
         java.util.Set<Long> questionIds = new java.util.HashSet<>();
         for (Question question : questions) {
             questionIds.add(question.getId());
-            attempt.getGradingQuestions().add(new AttemptQuestion(question.getId(), question.getScore(),
-                    correctOptions.get(question.getId()), question.getQuestionText()));
+            AttemptQuestion snapshot = new AttemptQuestion(question.getId(), question.getScore(),
+                    correctOptions.get(question.getId()), question.getQuestionText());
+            snapshot.setAnnulled(question.isAnnulled());
+            attempt.getGradingQuestions().add(snapshot);
         }
         for (AnswerOption option : answerOptionRepository.listByTestId(testId)) {
             if (questionIds.contains(option.getQuestion().getId())) {
@@ -148,9 +154,145 @@ public class TestAttemptService {
         return selectedOptionId != null && selectedOptionId.equals(correctOptionId);
     }
 
+    private record Grade(int score, int correct, int incorrect, int unanswered) {
+        static final Grade EMPTY = new Grade(0, 0, 0, 0);
+
+        Grade add(Grade other) {
+            return new Grade(score + other.score, correct + other.correct,
+                    incorrect + other.incorrect, unanswered + other.unanswered);
+        }
+
+        Grade replace(Grade old, Grade replacement) {
+            return new Grade(score - old.score + replacement.score, correct - old.correct + replacement.correct,
+                    incorrect - old.incorrect + replacement.incorrect, unanswered - old.unanswered + replacement.unanswered);
+        }
+    }
+
+    record Regrade(TestAttempt attempt, TestAttempt fallbackSnapshot, AnswerAttempt answer,
+                   AttemptQuestion originalQuestion, AttemptQuestion correctedQuestion, Long selectedId,
+                   Grade before, Grade after) {
+        int correctedScore() {
+            return after.score();
+        }
+
+        List<?> fingerprintInputs() {
+            return List.of(attempt.getId(), originalQuestion, correctedQuestion,
+                    Objects.toString(selectedId, ""), before, after);
+        }
+    }
+
+    Regrade previewRegrade(TestAttempt attempt, Long questionId, Long correctOptionId, boolean annulled) {
+        TestAttempt fallback = null;
+        if (!Boolean.TRUE.equals(attempt.getGradingSnapshotRecorded())) {
+            fallback = new TestAttempt();
+            fallback.setTest(attempt.getTest());
+            var originalIds = attempt.getQuestionIds();
+            recordSnapshot(fallback, questionRepository.listByTestId(attempt.getTest().getId()).stream()
+                    .filter(question -> originalIds == null || originalIds.contains(question.getId()))
+                    .toList());
+        }
+        var snapshots = (fallback == null ? attempt : fallback).getGradingQuestions();
+        AttemptQuestion original = snapshots.stream().filter(question -> questionId.equals(question.getQuestionId()))
+                .findFirst().orElse(null);
+        if (original == null) {
+            return null;
+        }
+        Map<Long, AnswerAttempt> answers = new HashMap<>();
+        for (AnswerAttempt answer : answerAttemptRepository.listByAttemptId(attempt.getId())) {
+            answers.put(answer.getQuestion().getId(), answer);
+        }
+        Grade before = new Grade(value(attempt.getScore()), value(attempt.getCorrectCount()),
+                value(attempt.getIncorrectCount()), value(attempt.getUnansweredCount()));
+        if (fallback != null || attempt.getCorrectCount() == null || attempt.getIncorrectCount() == null
+                || attempt.getUnansweredCount() == null) {
+            Grade recovered = Grade.EMPTY;
+            for (AttemptQuestion snapshot : snapshots) {
+                AnswerAttempt stored = answers.get(snapshot.getQuestionId());
+                var existing = grade(snapshot, selection(stored, snapshot));
+                if (stored != null && contradictsGrade(stored, existing)) {
+                    throw unrecoverableGrade();
+                }
+                recovered = recovered.add(existing);
+            }
+            if (recovered.score() != before.score()
+                    || differs(attempt.getCorrectCount(), recovered.correct())
+                    || differs(attempt.getIncorrectCount(), recovered.incorrect())
+                    || differs(attempt.getUnansweredCount(), recovered.unanswered())) {
+                throw unrecoverableGrade();
+            }
+            before = recovered;
+        }
+
+        AnswerAttempt answer = answers.get(questionId);
+        Long selectedId = selection(answer, original);
+        var corrected = new AttemptQuestion(questionId, original.getQuestionScore(), correctOptionId,
+                original.getQuestionText());
+        corrected.setSelectedOptionId(selectedId);
+        corrected.setAnnulled(annulled);
+        return new Regrade(attempt, fallback, answer, original, corrected, selectedId, before,
+                before.replace(grade(original, selectedId), grade(corrected, selectedId)));
+    }
+
+    void applyRegrade(Regrade regrade) {
+        TestAttempt attempt = regrade.attempt();
+        if (regrade.fallbackSnapshot() != null) {
+            attempt.getGradingQuestions().addAll(regrade.fallbackSnapshot().getGradingQuestions());
+            attempt.getOptionSnapshots().addAll(regrade.fallbackSnapshot().getOptionSnapshots());
+            attempt.setGradingSnapshotRecorded(true);
+        }
+        attempt.getGradingQuestions().remove(regrade.originalQuestion());
+        attempt.getGradingQuestions().add(regrade.correctedQuestion());
+        attempt.setScore(regrade.after().score());
+        attempt.setCorrectCount(regrade.after().correct());
+        attempt.setIncorrectCount(regrade.after().incorrect());
+        attempt.setUnansweredCount(regrade.after().unanswered());
+        if (regrade.answer() != null) {
+            gradeAnswer(regrade.answer(), grade(regrade.correctedQuestion(), regrade.selectedId()));
+        }
+    }
+
+    private Long selection(AnswerAttempt answer, AttemptQuestion snapshot) {
+        return answer != null && answer.getSelectedOption() != null
+                ? answer.getSelectedOption().getId() : snapshot.getSelectedOptionId();
+    }
+
+    private Grade grade(AttemptQuestion snapshot, Long selectedId) {
+        if (snapshot.isAnnulled()) {
+            return Grade.EMPTY;
+        }
+        if (selectedId == null) {
+            return new Grade(0, 0, 0, 1);
+        }
+        return isCorrect(selectedId, snapshot.getCorrectOptionId())
+                ? new Grade(value(snapshot.getQuestionScore()), 1, 0, 0) : new Grade(0, 0, 1, 0);
+    }
+
+    private void gradeAnswer(AnswerAttempt answer, Grade grade) {
+        answer.setIsCorrect(grade.correct() == 1);
+        answer.setAwardedScore(BigDecimal.valueOf(grade.score()));
+    }
+
+    private int value(Integer number) {
+        return number == null ? 0 : number;
+    }
+
+    private boolean differs(Integer recorded, int recovered) {
+        return recorded != null && recorded != recovered;
+    }
+
+    private boolean contradictsGrade(AnswerAttempt answer, Grade grade) {
+        return (answer.getIsCorrect() != null && answer.getIsCorrect() != (grade.correct() == 1))
+                || (answer.getAwardedScore() != null
+                    && answer.getAwardedScore().compareTo(BigDecimal.valueOf(grade.score())) != 0);
+    }
+
+    private ResponseStatusException unrecoverableGrade() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "The original attempt grade cannot be reconstructed");
+    }
+
     private int awardedPoints(Question question, Long selectedOptionId, Long correctOptionId) {
-        return isCorrect(selectedOptionId, correctOptionId) && question.getScore() != null
-                ? question.getScore() : 0;
+        return !question.isAnnulled() && isCorrect(selectedOptionId, correctOptionId)
+                ? value(question.getScore()) : 0;
     }
 
     @Transactional
@@ -199,13 +341,16 @@ public class TestAttemptService {
      * The attempt user and test cannot change once created (see TestAttemptEventHandler).
      */
     private boolean isEligibleForLeaderboard(TestAttempt attempt) {
+        return isRegularStudentOfficialAttempt(attempt)
+                && attempt.getTest().getStatus() == Test.Status.PUBLISHED
+                && Boolean.TRUE.equals(attempt.getTest().getIsPublic());
+    }
+
+    private boolean isRegularStudentOfficialAttempt(TestAttempt attempt) {
         User user = attempt.getUser();
-        Test test = attempt.getTest();
         return user != null
                 && user.getRole() == User.Role.STUDENT
                 && attempt.getAttemptType() == TestAttempt.AttemptType.REGULAR
-                && test.getTestType() == Test.TestType.OFFICIAL
-                && test.getStatus() == Test.Status.PUBLISHED
-                && Boolean.TRUE.equals(test.getIsPublic());
+                && attempt.getTest().getTestType() == Test.TestType.OFFICIAL;
     }
 }

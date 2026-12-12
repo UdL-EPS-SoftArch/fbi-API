@@ -17,6 +17,7 @@ import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
+import cat.udl.eps.softarch.demo.service.LeaderboardPeriodService;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -71,6 +72,7 @@ public class WebSecurityConfig {
         AnswerOptionRepository options,
         UserRepository users,
         AuditLogService audit,
+        LeaderboardPeriodService periods,
         SessionService sessionService,
         SessionTokenLogoutHandler sessionTokenLogoutHandler) throws Exception {
         String[] publicReads = {
@@ -79,7 +81,7 @@ public class WebSecurityConfig {
                 "/tests", "/tests/*", "/tests/search/findByAuthor", "/tests/search/findBySubject", "/tests/search/findByTitleContaining",
                 "/tests/search/findPublicPublishedBySubject", "/tests/search/featured", // RestProjectionPathFilter maps /featuredTests here
                 "/tests/search/catalog", "/tests/search/catalogByPopularity", // Catalog search (US-COM-04)
-                "/badges", "/badges/*", "/badges/search/findByName", "/badges/search/findByIsActive",
+                "/badges", "/badges/*", "/badges/search/findByName", "/badges/search/findByIsActive", "/badge-requirement-types",
                 "/leaderboardPeriods", "/leaderboardPeriods/*", "/leaderboards", "/leaderboards/*", "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc", "/leaderboards/search/findBySubjectOrderByRankAsc", "/leaderboards/search/findByUser",
                 "/leaderboards/search/globalSummary", // RestProjectionPathFilter maps /leaderboardSummary here
                 "/users/*", "/users/search/findByUsernameContaining", "/users/search/publicProfile"
@@ -105,7 +107,10 @@ public class WebSecurityConfig {
         RequestMatcher auditRoutes = new OrRequestMatcher(paths.matcher("/auditEntries"), paths.matcher("/auditEntries/**"));
         RequestMatcher administrativeRoutes = new OrRequestMatcher(
                 requests(paths, HttpMethod.POST, "/test-validations", "/subjects", "/badges", "/leaderboards",
-                        "/notifications", "/administrator-role-changes", "/account-suspension-changes"),
+                        "/notifications", "/administrator-role-changes", "/account-suspension-changes",
+                        "/leaderboard-period-closures", "/leaderboard-corrections",
+                        "/leaderboard-correction-applications", "/leaderboard-correction-cancellations",
+                        "/featured-test-selections"),
                 requests(paths, HttpMethod.PUT, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.PATCH, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.DELETE, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*",
@@ -114,14 +119,17 @@ public class WebSecurityConfig {
                 officialResource(officialQuestion, writeRequests(paths, "/questions/{id}")),
                 officialResource(officialOption, writeRequests(paths, "/answerOptions/{id}")),
                 officialResource(officialTest, readRequests(paths, "/tests/{id}/publicationCheck")),
+                new OrRequestMatcher(readRequests(paths, "/tests/search/adminBySubject")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/generalStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/subjectStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/studentParticipation")),
                 auditRoutes);
-        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, audit);
+        var sharedOperations = new SharedAdministrativeOperation(officialTest, officialQuestion);
+        var auditDenials = new AdministrativeDenialAuditFilter(administrativeRoutes, sharedOperations, audit);
 
-        http.addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests), AuthorizationFilter.class)
+        http.addFilterBefore(new OfficialContentAuthorizationFilter(sharedOperations), AuthorizationFilter.class)
+            .addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
             .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
@@ -130,7 +138,12 @@ public class WebSecurityConfig {
                 .requestMatchers(administrativeRoutes).hasRole("ADMIN")
                 .requestMatchers("/test-validations", "/test-validations/**").denyAll()
                 .requestMatchers("/administrator-role-changes", "/administrator-role-changes/**").denyAll()
+                .requestMatchers("/featured-test-selections", "/featured-test-selections/**").denyAll()
                 .requestMatchers("/account-suspension-changes", "/account-suspension-changes/**").denyAll()
+                .requestMatchers("/leaderboard-period-closures", "/leaderboard-period-closures/**").denyAll()
+                .requestMatchers("/leaderboard-corrections", "/leaderboard-corrections/**",
+                        "/leaderboard-correction-applications", "/leaderboard-correction-applications/**",
+                        "/leaderboard-correction-cancellations", "/leaderboard-correction-cancellations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/password-reset-requests", "/password-reset-validations", "/password-reset-confirmations").permitAll()
                 .requestMatchers("/password-reset-requests/**", "/password-reset-validations/**", "/password-reset-confirmations/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/email-verification-requests", "/email-verifications").permitAll()
@@ -232,23 +245,24 @@ public class WebSecurityConfig {
     }
 
     private static Function<RequestAuthorizationContext, Optional<Long>> referenceId(String parameter) {
-        return context -> {
-            String reference = context.getRequest().getParameter(parameter);
-            if (reference == null) {
+        return context -> resourceReferenceId(context.getRequest().getParameter(parameter));
+    }
+
+    static Optional<Long> resourceReferenceId(String reference) {
+        if (reference == null) {
+            return Optional.empty();
+        }
+        try {
+            String path = URI.create(reference).getPath();
+            if (path == null) {
                 return Optional.empty();
             }
-            try {
-                String path = URI.create(reference).getPath();
-                if (path == null) {
-                    return Optional.empty();
-                }
-                // Data REST also resolves an entity reference from the last path segment of its URI.
-                String[] segments = path.split("/");
-                return segments.length < 2 ? Optional.empty() : parseId(segments[segments.length - 1]);
-            } catch (IllegalArgumentException ex) {
-                return Optional.empty();
-            }
-        };
+            // Data REST also resolves an entity reference from the last path segment of its URI.
+            String[] segments = path.split("/");
+            return segments.length < 2 ? Optional.empty() : parseId(segments[segments.length - 1]);
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
     }
 
     private static Optional<Long> parseId(String value) {

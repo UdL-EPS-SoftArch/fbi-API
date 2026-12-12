@@ -12,6 +12,8 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -49,4 +51,9 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
 
     @Query("SELECT r FROM Report r WHERE r.status = :status AND (" + OWNERSHIP_CLAUSE + ")")
     Page<Report> findByStatus(@Param("status") Report.Status status, Pageable pageable);
+
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT r.status FROM Report r WHERE r.id = :id")
+    Optional<Report.Status> findStoredStatus(@Param("id") Long id);
 }

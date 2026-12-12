@@ -124,7 +124,7 @@ public class TestHistoryStepDefs {
     @Given("the administrator withdraws the official exam after submission")
     public void withdrawExam() throws Exception {
         authentication.iLoginAsWithPassword("admin", PASSWORD);
-        request(patch(officialExam.getUri()).contentType(MediaType.APPLICATION_JSON)
+        request(patch(officialExam.getUri()).queryParam("confirmed", "true").contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"status": "WITHDRAWN"}
                         """));

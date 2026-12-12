@@ -187,7 +187,11 @@ public class TakeOfficialTestStepDefs {
 
     private void status(String status) throws Exception {
         login("admin");
-        MockHttpServletResponse response = request(patch(test.getUri()), new JSONObject().put("status", status));
+        var update = patch(test.getUri());
+        if ("WITHDRAWN".equals(status)) {
+            update.queryParam("confirmed", "true");
+        }
+        MockHttpServletResponse response = request(update, new JSONObject().put("status", status));
         assertEquals(200, response.getStatus(), response.getContentAsString());
     }
 

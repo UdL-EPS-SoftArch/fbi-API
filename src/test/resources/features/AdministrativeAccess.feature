@@ -12,7 +12,7 @@ Feature: Restrict administrative access
       | create a subject                        | none                             | POST   | /subjects               | 201     | {"name":"US-ADM-02 new subject"} |
       | edit a subject                          | subject                          | PATCH  | {item}                  | 200     | {"description":"Updated subject"} |
       | replace a subject                       | subject                          | PUT    | {item}                  | 200     | {"name":"US-ADM-02 replacement subject","description":"Updated subject"} |
-      | delete a subject                        | subject                          | DELETE | {item}                  | 204     | |
+      | delete a subject                        | subject                          | DELETE | {item}?confirmed=true&confirmation=US-ADM-02 existing subject | 204 | |
       | create a badge                          | none                             | POST   | /badges                 | 201     | {"name":"US-ADM-02 new badge","requirementType":"OFFICIAL_TESTS_COMPLETED","requirementValue":1} |
       | edit a badge                            | badge                            | PATCH  | {item}                  | 200     | {"description":"Updated badge"} |
       | replace a badge                         | badge                            | PUT    | {item}                  | 200     | {"name":"US-ADM-02 replacement badge","requirementType":"OFFICIAL_TESTS_COMPLETED","requirementValue":1} |
@@ -28,7 +28,7 @@ Feature: Restrict administrative access
       | remove an awarded badge                 | student's awarded badge          | DELETE | {item}                  | 204     | |
       | create an official draft                | subject                          | POST   | /tests                  | 201     | {"title":"US-ADM-02 new official draft","subject":"{item}","testType":"OFFICIAL","year":2025} |
       | edit a private official draft           | official draft                   | PATCH  | {item}                  | 200     | {"title":"US-ADM-02 edited official draft"} |
-      | delete a former admin's official draft  | former admin's draft             | DELETE | {item}                  | 204     | |
+      | delete a former admin's official draft  | former admin's draft             | DELETE | {item}?confirmed=true  | 204     | |
       | validate an official draft              | official draft                   | POST   | /test-validations       | 201     | {"test":"{item}"} |
       | check an official draft for publication | former admin's draft             | GET    | {item}/publicationCheck | 200     | |
       | grade a preview of an official draft    | former admin's draft             | POST   | /test-previews          | 201     | {"test":"{item}","answers":[]} |

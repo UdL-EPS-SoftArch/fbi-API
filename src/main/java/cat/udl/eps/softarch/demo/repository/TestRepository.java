@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.repository;
 
+import cat.udl.eps.softarch.demo.domain.FeaturedTestSelection;
 import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
@@ -14,6 +15,7 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,9 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
 
     String DISCOVERABLE_AUTHOR_CLAUSE =
         "(t.testType <> 'CUSTOM' OR NOT EXISTS (SELECT u.id FROM User u WHERE u = t.author AND u.suspended = true))";
+
+    String PUBLICLY_DISCOVERABLE_TEST =
+        "t.status = 'PUBLISHED' AND t.isPublic = true AND " + DISCOVERABLE_AUTHOR_CLAUSE;
 
     String VISIBILITY_CLAUSE =
         "author.username = ?#{authentication.name} " +
@@ -65,6 +70,23 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
 
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE t.subject = :subject AND (" + VISIBILITY_CLAUSE + ")")
     Page<Test> findBySubject(@Param("subject") Subject subject, Pageable pageable);
+
+    String ADMIN_SUBJECT_TEST_FILTERS = """
+        WHERE t.subject = :subject
+          AND NOT (t.testType = 'CUSTOM' AND t.status = 'DRAFT')
+          AND (:type IS NULL OR t.testType = :type)
+          AND (:status IS NULL OR t.status = :status)
+        """;
+
+    @RestResource(path = "adminBySubject", rel = "adminBySubject")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(value = "SELECT t FROM Test t LEFT JOIN FETCH t.author " + ADMIN_SUBJECT_TEST_FILTERS
+            + " ORDER BY t.id",
+           countQuery = "SELECT COUNT(t) FROM Test t " + ADMIN_SUBJECT_TEST_FILTERS)
+    Page<Test> findAdminBySubject(@Param("subject") Subject subject,
+                                  @Param("type") Test.TestType type,
+                                  @Param("status") Test.Status status,
+                                  Pageable pageable);
 
     @Query("SELECT t FROM Test t WHERE t.subject = :subject AND t.status = 'PUBLISHED' AND t.isPublic = true AND "
            + DISCOVERABLE_AUTHOR_CLAUSE)
@@ -139,14 +161,30 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @Query("UPDATE Test t SET t.maxScore = :maxScore WHERE t.id = :id")
     void updateMaxScore(@Param("id") Long id, @Param("maxScore") Integer maxScore);
 
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(t) FROM Test t WHERE t.id IN :ids AND " + PUBLICLY_DISCOVERABLE_TEST)
+    long countPubliclyDiscoverableByIdIn(@Param("ids") List<Long> ids);
+
     @RestResource(path = "featured", rel = "featured")
-    @Query("SELECT t FROM TestAttempt a JOIN a.test t " +
-           "WHERE t.status = 'PUBLISHED' AND t.isPublic = true " +
-           "AND " + DISCOVERABLE_AUTHOR_CLAUSE + " " +
-           "AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
-           "AND a.submittedAt >= ?#{T(java.time.Instant).now().minus(30, T(java.time.temporal.ChronoUnit).DAYS)} " +
-           "AND a.submittedAt <= ?#{T(java.time.Instant).now()} " +
-           "GROUP BY t ORDER BY COUNT(a) DESC, t.id ASC")
+    @Query("""
+           WITH manualSelection AS (
+               SELECT t.id AS testId, INDEX(selectedId) AS position
+               FROM FeaturedTestSelection selection JOIN selection.testIds selectedId
+               JOIN Test t ON t.id = selectedId
+               WHERE selection.id = (SELECT MAX(saved.id) FROM FeaturedTestSelection saved)
+               AND\s""" + PUBLICLY_DISCOVERABLE_TEST + """
+           )
+           SELECT t FROM Test t
+           LEFT JOIN manualSelection manual ON manual.testId = t.id
+           LEFT JOIN TestAttempt a ON a.test = t AND manual.testId IS NULL
+               AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
+               AND a.submittedAt >= ?#{T(java.time.Instant).now().minus(30, T(java.time.temporal.ChronoUnit).DAYS)}
+               AND a.submittedAt <= ?#{T(java.time.Instant).now()}
+           WHERE (manual.testId IS NOT NULL OR (a.id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM manualSelection)))
+           AND\s""" + PUBLICLY_DISCOVERABLE_TEST + """
+           GROUP BY t, manual.position
+           ORDER BY manual.position, COUNT(a) DESC, t.id ASC
+           LIMIT\s""" + FeaturedTestSelection.MAX_TESTS)
     List<Test> findFeatured();
 
     // Not filtered by visibility (counts drafts and private tests too): internal use only (SubjectEventHandler)

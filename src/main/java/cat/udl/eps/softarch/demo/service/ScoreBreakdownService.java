@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Builds the score breakdown of one user (US-EST-36). It reads the same eligible attempts and
@@ -38,10 +39,11 @@ public class ScoreBreakdownService {
         Map<Long, List<ScoreBreakdown.TestScore>> testsBySubject = new LinkedHashMap<>();
 
         List<TestAttempt> eligible = testAttemptRepository.listEligibleForRankingByUserId(userId);
-        for (TestAttempt attempt : CountedAttempts.firstPerUserAndTest(eligible)) {
+        for (TestAttempt attempt : LeaderboardService.firstAttempts(eligible)) {
             Test test = attempt.getTest();
+            int score = Objects.requireNonNullElse(attempt.getScore(), 0);
             add(subjects, testsBySubject, test,
-                    new ScoreBreakdown.TestScore(test.getId(), test.getTitle(), CountedAttempts.score(attempt), true));
+                    new ScoreBreakdown.TestScore(test.getId(), test.getTitle(), score, true));
         }
         for (Test test : testAttemptRepository.listWithdrawnOfficialTestsSubmittedBy(userId)) {
             add(subjects, testsBySubject, test,

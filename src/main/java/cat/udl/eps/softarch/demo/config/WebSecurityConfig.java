@@ -109,7 +109,8 @@ public class WebSecurityConfig {
                 requests(paths, HttpMethod.POST, "/test-validations", "/subjects", "/badges", "/leaderboards",
                         "/notifications", "/administrator-role-changes", "/account-suspension-changes",
                         "/leaderboard-period-closures", "/leaderboard-corrections",
-                        "/leaderboard-correction-applications", "/leaderboard-correction-cancellations"),
+                        "/leaderboard-correction-applications", "/leaderboard-correction-cancellations",
+                        "/featured-test-selections"),
                 requests(paths, HttpMethod.PUT, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.PATCH, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.DELETE, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*",
@@ -136,6 +137,7 @@ public class WebSecurityConfig {
                 .requestMatchers(administrativeRoutes).hasRole("ADMIN")
                 .requestMatchers("/test-validations", "/test-validations/**").denyAll()
                 .requestMatchers("/administrator-role-changes", "/administrator-role-changes/**").denyAll()
+                .requestMatchers("/featured-test-selections", "/featured-test-selections/**").denyAll()
                 .requestMatchers("/account-suspension-changes", "/account-suspension-changes/**").denyAll()
                 .requestMatchers("/leaderboard-period-closures", "/leaderboard-period-closures/**").denyAll()
                 .requestMatchers("/leaderboard-corrections", "/leaderboard-corrections/**",

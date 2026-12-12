@@ -20,10 +20,10 @@ import java.util.Optional;
 @RepositoryRestResource
 public interface UserBadgeRepository extends CrudRepository<UserBadge, Long>, PagingAndSortingRepository<UserBadge, Long> {
 
-    // Visible badges appear on public profiles
+    // Visible badges appear on public profiles; a private profile shows none of them to others (US-EST-41)
     String VISIBILITY_CLAUSE =
         "ub.user.username = ?#{authentication.name} " +
-        "OR ub.isVisible = true " +
+        "OR (ub.isVisible = true AND COALESCE(ub.user.profilePublic, true) = true) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override

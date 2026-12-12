@@ -15,6 +15,7 @@ import org.springframework.data.rest.core.annotation.RestResource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 
 @RepositoryRestResource
@@ -72,6 +73,26 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
            "ORDER BY t.title, t.id, r.createdAt DESC, r.id DESC")
     Page<Report> contentQueue(@Param("reason") String reason, @Param("status") Report.Status status,
                               Pageable pageable);
+
+    /**
+     * Administrators' queue of platform problems, reports without a test or question (US-ADM-29): category
+     * (the reason) and status are optional filters, and rows come grouped by page, newest first within each
+     * page, with problems without a page last. Served with the platformProblem projection; WebSecurityConfig
+     * keeps it for administrators only.
+     */
+    @Query("SELECT r FROM Report r WHERE r.test IS NULL AND r.question IS NULL " +
+           "AND (:category IS NULL OR r.reason = :category) AND (:status IS NULL OR r.status = :status) " +
+           "AND ?#{hasRole('ADMIN')} = true " +
+           "ORDER BY CASE WHEN r.pageUrl IS NULL THEN 1 ELSE 0 END, r.pageUrl, r.createdAt DESC, r.id DESC")
+    Page<Report> platformQueue(@Param("category") String category, @Param("status") Report.Status status,
+                               Pageable pageable);
+
+    /** Platform problems about the page reported between the two instants, both included (US-ADM-29). */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(r) FROM Report r WHERE r.test IS NULL AND r.question IS NULL " +
+           "AND r.pageUrl = :page AND r.createdAt BETWEEN :from AND :to")
+    long countPlatformProblemsOnPage(@Param("page") String page, @Param("from") Instant from,
+                                     @Param("to") Instant to);
 
     @Query("SELECT r FROM Report r WHERE r.status = :status AND (" + OWNERSHIP_CLAUSE + ")")
     Page<Report> findByStatus(@Param("status") Report.Status status, Pageable pageable);

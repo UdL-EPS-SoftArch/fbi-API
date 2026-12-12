@@ -61,6 +61,18 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
            "ORDER BY r.createdAt DESC, r.id DESC")
     Page<Report> findMine(Pageable pageable);
 
+    /**
+     * Administrators' queue of reports about tests and questions (US-ADM-20): platform problems are left out,
+     * reason and status are optional filters, and rows come grouped by test, newest first within each test.
+     * Served with the contentReport projection; WebSecurityConfig keeps it for administrators only.
+     */
+    @Query("SELECT r FROM Report r JOIN r.test t " +
+           "WHERE (:reason IS NULL OR r.reason = :reason) AND (:status IS NULL OR r.status = :status) " +
+           "AND ?#{hasRole('ADMIN')} = true " +
+           "ORDER BY t.title, t.id, r.createdAt DESC, r.id DESC")
+    Page<Report> contentQueue(@Param("reason") String reason, @Param("status") Report.Status status,
+                              Pageable pageable);
+
     @Query("SELECT r FROM Report r WHERE r.status = :status AND (" + OWNERSHIP_CLAUSE + ")")
     Page<Report> findByStatus(@Param("status") Report.Status status, Pageable pageable);
 

@@ -120,6 +120,7 @@ public class WebSecurityConfig {
                 officialResource(officialOption, writeRequests(paths, "/answerOptions/{id}")),
                 officialResource(officialTest, readRequests(paths, "/tests/{id}/publicationCheck")),
                 new OrRequestMatcher(readRequests(paths, "/tests/search/adminBySubject")),
+                new OrRequestMatcher(readRequests(paths, "/reports/search/contentQueue")), // US-ADM-20
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/generalStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/subjectStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),

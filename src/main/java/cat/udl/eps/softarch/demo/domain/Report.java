@@ -25,6 +25,7 @@ public class Report extends UriEntity<Long> {
         PENDING, IN_REVIEW, RESOLVED, DISMISSED
     }
 
+    public static final int MAX_RESOLUTION_COMMENT_LENGTH = 500;
     public static final int MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
     // Base64 of the image plus the longest accepted "data:image/...;base64," header
     public static final int MAX_SCREENSHOT_DATA_URI_LENGTH = ((MAX_SCREENSHOT_BYTES + 2) / 3) * 4 + 23;
@@ -79,4 +80,10 @@ public class Report extends UriEntity<Long> {
     @DateTimeFormat
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant resolvedAt;
+
+    // Why an administrator resolved or dismissed the report (US-ADM-28): a proposed extension of REPORT,
+    // see Context-FBI.md section 4. Required when closing, then final.
+    @Length(max = MAX_RESOLUTION_COMMENT_LENGTH)
+    @Column(length = MAX_RESOLUTION_COMMENT_LENGTH)
+    private String resolutionComment;
 }

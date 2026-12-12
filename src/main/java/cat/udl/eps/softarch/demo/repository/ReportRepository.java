@@ -80,4 +80,9 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     @Query("SELECT r.status FROM Report r WHERE r.id = :id")
     Optional<Report.Status> findStoredStatus(@Param("id") Long id);
+
+    @RestResource(exported = false)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    @Query("SELECT r.resolutionComment FROM Report r WHERE r.id = :id")
+    Optional<String> findStoredResolutionComment(@Param("id") Long id);
 }

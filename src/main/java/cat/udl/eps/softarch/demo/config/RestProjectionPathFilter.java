@@ -33,6 +33,7 @@ public class RestProjectionPathFilter extends OncePerRequestFilter {
                  "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc",
                  "/leaderboards/search/findBySubjectOrderByRankAsc" -> "leaderboardSummary";
             case "/testAttempts/search/myHistory" -> "testHistory";
+            case "/userBadges/search/findMine" -> "myBadge";
             case "/reports/search/findMine" -> "myReport";
             default -> null;
         };

@@ -55,6 +55,12 @@ public class ReportPlatformProblemStepDefs {
         }
     }
 
+    /** The platform problem created last, for other report steps (US-EST-43). */
+    Long lastPlatformProblem() {
+        assertNotNull(lastReportId, "No platform problem was created");
+        return lastReportId;
+    }
+
     @Then("the response gives the reference number of my platform problem")
     public void referenceNumber() throws Exception {
         JsonNode body = steps.mapper.readTree(steps.result.andReturn().getResponse().getContentAsString());
@@ -89,7 +95,8 @@ public class ReportPlatformProblemStepDefs {
         assertTrue(found, "The list does not contain report " + lastReportId);
     }
 
-    @After("@US-EST-33")
+    // Untagged: the report tracking scenarios reuse these steps too
+    @After
     public void cleanup() {
         reportRepository.deleteAllById(reportIds);
     }

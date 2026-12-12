@@ -118,7 +118,8 @@ Feature: Audit additional administrative operations
   Scenario: Closing a report is final and keeps a single audit entry
     Given I login as "admin" with password "password"
     And a pending report is the audit target
-    When I send audit operation "PATCH" to "{target}" with body '{"status":"RESOLVED"}'
+    And I send audit operation "PATCH" to "{target}" with body '{"status":"IN_REVIEW"}'
+    When I send audit operation "PATCH" to "{target}" with body '{"status":"RESOLVED","resolutionComment":"Audited closure"}'
     Then The response code is 200
     When I send audit operation "PATCH" to "{target}" with body '{"status":"PENDING"}'
     Then The response code is 409

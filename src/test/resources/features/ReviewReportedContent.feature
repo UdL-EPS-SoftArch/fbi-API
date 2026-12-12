@@ -28,7 +28,7 @@ Feature: Review reported content
     And every report in the queue has a creation date
 
   Scenario Outline: The queue can be filtered by reason, status or both
-    Given the administrator sets my report about "Queue test B" to "IN_REVIEW"
+    Given the administrator has taken my report about "Queue test B" to "IN_REVIEW"
     When I open the content report queue with <filter>
     Then the queue for the tests of "queue-author" is
       | test   | question   | reason   | reporter   | status   |
@@ -42,7 +42,7 @@ Feature: Review reported content
   Scenario: A report taken into review shows as in review to other administrators
     Given There is a registered user with username "queue-moderator" and password "password" and email "queue-moderator@sample.app"
     And The account "queue-moderator" is an administrator
-    And the administrator sets my report about "Queue test A" to "IN_REVIEW"
+    And the administrator has taken my report about "Queue test A" to "IN_REVIEW"
     When I login as "queue-moderator" with password "password"
     And I open the content report queue with status "IN_REVIEW"
     Then the queue for the tests of "queue-author" is

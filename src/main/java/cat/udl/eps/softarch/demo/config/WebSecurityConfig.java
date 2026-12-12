@@ -131,6 +131,7 @@ public class WebSecurityConfig {
         http.addFilterBefore(new OfficialContentAuthorizationFilter(sharedOperations), AuthorizationFilter.class)
             .addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
+            .addFilterAfter(new ReportTargetFilter(), AuthorizationFilter.class)
             .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()

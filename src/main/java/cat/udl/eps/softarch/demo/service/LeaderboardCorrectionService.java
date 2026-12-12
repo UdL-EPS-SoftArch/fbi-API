@@ -158,6 +158,7 @@ public class LeaderboardCorrectionService {
             Notification notification = new Notification();
             notification.setRecipient(student.user());
             notification.setMessage("Your score or leaderboard position changed after a correction to " + test.getTitle());
+            notification.setTargetUrl(test.getUri());
             notifications.save(notification);
         }
         correction.setState(State.APPLIED);

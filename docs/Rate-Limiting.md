@@ -24,6 +24,7 @@ Limits reached inside Spring Data REST (reports) get the same body through
 | `registration` | `POST /users`                      | IP                 | 5     | 3600 s |
 | `recovery`     | `POST /password-reset-*`           | IP                 | 10    | 900 s  |
 | `reports`      | `POST /reports`                    | Authenticated user | 10    | 3600 s |
+| `platform-reports` | `POST /reports` without a test or question (platform problems, US-EST-33) | Authenticated user | 5 | 86400 s |
 | `verification` | `POST /email-verification-requests`, `POST /email-verifications` | IP | 10 | 900 s |
 | `verification-email` | `POST /email-verification-requests` | Email (hashed) | 5 | 900 s |
 
@@ -43,6 +44,7 @@ rebuild is needed:
 | `registration` | `RATE_LIMIT_REGISTRATION` | `RATE_LIMIT_REGISTRATION_WINDOW` |
 | `recovery`     | `RATE_LIMIT_RECOVERY`     | `RATE_LIMIT_RECOVERY_WINDOW`     |
 | `reports`      | `RATE_LIMIT_REPORTS`      | `RATE_LIMIT_REPORTS_WINDOW`      |
+| `platform-reports` | `RATE_LIMIT_PLATFORM_REPORTS` | `RATE_LIMIT_PLATFORM_REPORTS_WINDOW` |
 | `verification` | `RATE_LIMIT_VERIFICATION` | `RATE_LIMIT_VERIFICATION_WINDOW` |
 | `verification-email` | `RATE_LIMIT_VERIFICATION_EMAIL` | `RATE_LIMIT_VERIFICATION_EMAIL_WINDOW` |
 
@@ -55,7 +57,11 @@ new value. Defaults live in `src/main/resources/application.yml`.
   429 still carries CORS headers) and before Basic authentication (so blocked
   requests never reach the password check).
 - Reports are limited in `ReportEventHandler`, where the reporter is
-  authenticated.
+  authenticated. A platform problem (a report without a test or question)
+  consumes both `reports` and `platform-reports`, so at most 5 can be
+  submitted per day (US-EST-33); reports about a test or question only count
+  towards `reports`. Windows are fixed: the 24 hours start with the first
+  platform problem of the window, not on a calendar day.
 - `RateLimitService` keeps one `RateLimit` row per key in fixed windows,
   locking the row so concurrent requests are counted exactly. `RateLimit` is an
   internal entity: its repository is not exported through Spring Data REST.

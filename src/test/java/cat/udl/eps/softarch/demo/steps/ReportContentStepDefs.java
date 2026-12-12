@@ -140,7 +140,8 @@ public class ReportContentStepDefs {
         assertEquals(200, steps.result.andReturn().getResponse().getStatus());
     }
 
-    @After("@US-EST-32")
+    // Untagged: the platform problem scenarios reuse these steps too
+    @After
     public void cleanup() {
         reportRepository.deleteAllById(reportIds);
         questionRepository.deleteAll(questions.values());

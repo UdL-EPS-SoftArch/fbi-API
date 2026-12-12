@@ -18,6 +18,7 @@ rate-limit:
     registration: { limit: "${RATE_LIMIT_REGISTRATION:5}",   window-seconds: "${RATE_LIMIT_REGISTRATION_WINDOW:3600}" }
     recovery:     { limit: "${RATE_LIMIT_RECOVERY:10}",      window-seconds: "${RATE_LIMIT_RECOVERY_WINDOW:900}" }
     reports:      { limit: "${RATE_LIMIT_REPORTS:10}",       window-seconds: "${RATE_LIMIT_REPORTS_WINDOW:3600}" }
+    platform-reports: { limit: "${RATE_LIMIT_PLATFORM_REPORTS:5}", window-seconds: "${RATE_LIMIT_PLATFORM_REPORTS_WINDOW:86400}" }
     verification: { limit: "${RATE_LIMIT_VERIFICATION:10}",  window-seconds: "${RATE_LIMIT_VERIFICATION_WINDOW:900}" }
     verification-email: { limit: "${RATE_LIMIT_VERIFICATION_EMAIL:5}", window-seconds: "${RATE_LIMIT_VERIFICATION_EMAIL_WINDOW:900}" }
 

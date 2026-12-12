@@ -161,6 +161,8 @@ For a question-level report, the referenced question must belong to the referenc
 
 All reports require an authenticated reporter (\`reporter\_id\`). Visitors may open a public \*Report Problem\* information page but must log in before submitting anything. The form should make the target clear, request a predefined \`reason\` and allow an explanatory \`description\`.
 
+Predefined reasons. A report about a test or question uses one of \`INCORRECT\`, \`DUPLICATED\`, \`INAPPROPRIATE\` or \`OTHER\` (US-EST-32); a general platform problem uses one of \`BUG\`, \`ACCOUNT\` or \`OTHER\` (US-EST-33). The \`description\` is optional in both cases. A user cannot report their own custom test, only published tests can be reported, and a user can hold only one pending or in-review report per test (409 otherwise). A platform problem may also include the page where it happened (\`page\_url\`) and a screenshot (\`screenshot\`, PNG, JPEG or WebP up to 5 MB, stored like the profile avatar); at most 5 platform problems can be submitted per user and day (see [Rate-Limiting.md](Rate-Limiting.md)). The report identifier is the reference number shown to the reporter.
+
 Proposed status convention (requires approval): the allowed report statuses are \`pending\`, \`in\_review\`, \`resolved\` and \`dismissed\`. A new report starts as \`pending\`; administrators may review it, make corrections, withdraw content, resolve it or dismiss it with a documented reason. \`resolved\_by\` and \`resolved\_at\` remain \`NULL\` until the report is closed as \`resolved\` or \`dismissed\`. Users may consult the status of their own reports; only administrators may modify the resolution fields. Reporting does not by itself remove content.
 
 **&nbsp;2.4.2. Leaderboard Types, Eligibility and Score Calculation**
@@ -335,6 +337,8 @@ This section explicitly separates the agreed functional behavior from capabiliti
 \| **Abandoned attempts / timing abuse** \| Only submitted attempts count in the specified tie-breakers. \| Apply rate limits and protections to deter deliberate abandonment. A separate anti-abuse policy is needed if abandoned attempts are to affect competition. \|
 
 \| **Score normalization** \| Subject and global leaderboards use raw stored scores. \| Changing to percentages, averages or weighting requires an explicit policy change and migration/recalculation, not an agent assumption. \|
+
+\| **Platform problem details** \| US-EST-33 and US-ADM-29 need the page URL and a screenshot of a platform problem. \| The class diagram's \`REPORT\` has no fields for them. \`page\_url\` (optional, up to 2000 characters) and \`screenshot\` (optional data URI) are added to \`REPORT\` as a proposed extension; the team must approve it or the fields must be removed. \|
 
 **Source-of-truth order:** This document's Section 2.4 defines the business behavior; user stories describe required interactions under those rules; the class diagram defines existing stored fields and relations. When the two cannot express the same behavior, record the mismatch as a design dependency rather than silently changing either one.
 

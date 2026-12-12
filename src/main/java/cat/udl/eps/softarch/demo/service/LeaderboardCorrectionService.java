@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -54,6 +55,7 @@ public class LeaderboardCorrectionService {
     private final NotificationRepository notifications;
     private final TestAttemptService grading;
     private final LeaderboardService leaderboards;
+    private final BadgeService badges;
     private final AuditLogService audit;
     private final ObjectMapper mapper;
 
@@ -61,7 +63,8 @@ public class LeaderboardCorrectionService {
                                         AnswerOptionRepository options, LeaderboardPeriodRepository periods,
                                         TestAttemptRepository attempts, LeaderboardCorrectionRepository corrections,
                                         NotificationRepository notifications, TestAttemptService grading,
-                                        LeaderboardService leaderboards, AuditLogService audit, ObjectMapper mapper) {
+                                        LeaderboardService leaderboards, BadgeService badges,
+                                        AuditLogService audit, ObjectMapper mapper) {
         this.tests = tests;
         this.questions = questions;
         this.options = options;
@@ -71,6 +74,7 @@ public class LeaderboardCorrectionService {
         this.notifications = notifications;
         this.grading = grading;
         this.leaderboards = leaderboards;
+        this.badges = badges;
         this.audit = audit;
         this.mapper = mapper;
     }
@@ -134,10 +138,11 @@ public class LeaderboardCorrectionService {
         test.setMaxScore(questions.sumScoresByTestId(test.getId()).intValue());
 
         plan.grades().forEach(grading::applyRegrade);
+        Set<Long> badgeCandidates;
         if (period.getEndsAt() == null) {
-            leaderboards.writeCurrent(plan.correctedRanks());
+            badgeCandidates = leaderboards.writeCurrent(plan.correctedRanks());
         } else {
-            leaderboards.writeArchive(plan.archived(), plan.correctedRanks());
+            badgeCandidates = leaderboards.writeArchive(plan.archived(), plan.correctedRanks());
             if (!Boolean.TRUE.equals(period.getRankingInputsRecorded())) {
                 period.getRankingAttemptIds().clear();
                 LeaderboardService.firstAttempts(plan.rankingAttempts())
@@ -145,6 +150,8 @@ public class LeaderboardCorrectionService {
                 period.setRankingInputsRecorded(true);
             }
         }
+        plan.grades().forEach(grade -> badgeCandidates.add(grade.attempt().getUser().getId()));
+        badges.evaluate(badgeCandidates);
 
         audit.record(actor, Action.LEADERBOARD_CORRECTED, test, reason);
         for (AffectedStudent student : plan.affected()) {

@@ -1,6 +1,8 @@
 package cat.udl.eps.softarch.demo.repository;
 
 import cat.udl.eps.softarch.demo.domain.Badge;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
@@ -18,6 +20,11 @@ public interface BadgeRepository extends CrudRepository<Badge, Long>, PagingAndS
     List<Badge> findByName(@Param("name") String name);
 
     List<Badge> findByIsActive(@Param("isActive") Boolean isActive);
+
+    @RestResource(exported = false)
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT b FROM Badge b WHERE b.isActive = true ORDER BY b.id")
+    List<Badge> listActiveForEvaluation();
 
     @RestResource(path = "myProgress", rel = "myProgress")
     @PreAuthorize("hasRole('STUDENT')")

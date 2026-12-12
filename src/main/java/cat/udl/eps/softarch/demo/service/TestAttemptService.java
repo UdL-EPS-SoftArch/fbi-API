@@ -92,9 +92,11 @@ public class TestAttemptService {
             return;
         }
         if (Boolean.TRUE.equals(attempt.getCountsForLeaderboard())) {
-            leaderboards.recalculateAll();
+            leaderboards.recalculateAfterSubmission(attempt.getUser().getId());
+        } else if (attempt.getAttemptType() == TestAttempt.AttemptType.REGULAR
+                && attempt.getTest().getTestType() == Test.TestType.OFFICIAL) {
+            badges.evaluate(List.of(attempt.getUser().getId()));
         }
-        badges.evaluate(attempt.getUser());
     }
 
     private void gradeSubmission(TestAttempt attempt, Clock clock) {

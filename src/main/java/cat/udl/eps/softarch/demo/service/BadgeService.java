@@ -1,16 +1,20 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.Badge;
+import cat.udl.eps.softarch.demo.domain.Notification;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.domain.UserBadge;
 import cat.udl.eps.softarch.demo.repository.BadgeRepository;
+import cat.udl.eps.softarch.demo.repository.NotificationRepository;
 import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.UserBadgeRepository;
-import org.springframework.dao.DataIntegrityViolationException;
+import cat.udl.eps.softarch.demo.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -18,8 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Awards badges automatically after an official-test submission (2.4.6).
- * Students never create or edit UserBadge records through the API.
+ * Awards badges automatically after official grading and leaderboard updates.
  */
 @Service
 public class BadgeService {
@@ -41,27 +44,41 @@ public class BadgeService {
     private final BadgeRepository badgeRepository;
     private final UserBadgeRepository userBadgeRepository;
     private final TestAttemptRepository testAttemptRepository;
+    private final UserRepository users;
+    private final NotificationRepository notifications;
 
     public BadgeService(BadgeRepository badgeRepository,
                         UserBadgeRepository userBadgeRepository,
-                        TestAttemptRepository testAttemptRepository) {
+                        TestAttemptRepository testAttemptRepository,
+                        UserRepository users, NotificationRepository notifications) {
         this.badgeRepository = badgeRepository;
         this.userBadgeRepository = userBadgeRepository;
         this.testAttemptRepository = testAttemptRepository;
+        this.users = users;
+        this.notifications = notifications;
     }
 
-    // Not @Transactional on purpose: a duplicate-award race must not mark a wider transaction as rollback-only
-    public void evaluate(User user) {
-        if (user == null || user.getRole() != User.Role.STUDENT) {
-            return; // administrators cannot earn badges
+    @Transactional
+    public void evaluate(Collection<Long> candidateIds) {
+        if (candidateIds.isEmpty()) {
+            return;
+        }
+        List<Badge> activeBadges = badgeRepository.listActiveForEvaluation();
+        if (activeBadges.isEmpty()) {
+            return;
         }
 
+        // Lock each student before reading their awards. Use the same order across batches.
+        candidateIds.stream().distinct().sorted().forEach(id -> users.findStudentForBadgeEvaluation(id)
+                .ifPresent(student -> evaluateStudent(student, activeBadges)));
+    }
+
+    private void evaluateStudent(User user, List<Badge> activeBadges) {
+        Set<Long> owned = new HashSet<>(userBadgeRepository.findOwnedBadgeIds(user.getId()));
         RequirementMetrics metrics = measureRequirements(user.getId());
-        List<Badge> activeBadges = badgeRepository.findByIsActive(true);
         for (Badge badge : activeBadges) {
             Long measured = metrics.progressFor(badge);
-            if (measured != null && measured >= badge.getRequirementValue()
-                    && userBadgeRepository.countOwned(user.getId(), badge.getId()) == 0) {
+            if (measured != null && measured >= badge.getRequirementValue() && !owned.contains(badge.getId())) {
                 award(user, badge);
             }
         }
@@ -104,11 +121,12 @@ public class BadgeService {
         userBadge.setBadge(badge);
         userBadge.setEarnedAt(Instant.now());
         userBadge.setIsVisible(true);
-        try {
-            userBadgeRepository.save(userBadge);
-        } catch (DataIntegrityViolationException alreadyAwarded) {
-            // Unique (user, badge): another request awarded it first, nothing to do
-        }
+        userBadgeRepository.save(userBadge);
+
+        Notification notification = new Notification();
+        notification.setRecipient(user);
+        notification.setMessage("You earned the badge: " + badge.getName());
+        notifications.save(notification);
     }
 
     private static boolean isZero(Integer value) {

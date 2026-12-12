@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
 
 @Component
 @RepositoryEventHandler
@@ -125,9 +126,11 @@ public class TestAttemptEventHandler {
             return;
         }
         if (Boolean.TRUE.equals(attempt.getCountsForLeaderboard())) {
-            leaderboardService.recalculateAll();
+            leaderboardService.recalculateAfterSubmission(attempt.getUser().getId());
+        } else if (attempt.getAttemptType() == TestAttempt.AttemptType.REGULAR
+                && attempt.getTest().getTestType() == Test.TestType.OFFICIAL) {
+            badgeService.evaluate(List.of(attempt.getUser().getId()));
         }
-        badgeService.evaluate(attempt.getUser());
     }
 
     @HandleBeforeLinkSave

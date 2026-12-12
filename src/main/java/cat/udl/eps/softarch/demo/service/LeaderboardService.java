@@ -31,12 +31,15 @@ public class LeaderboardService {
     private final TestAttemptRepository testAttemptRepository;
     private final LeaderboardRepository leaderboardRepository;
     private final LeaderboardPeriodService periods;
+    private final BadgeService badges;
 
     public LeaderboardService(TestAttemptRepository testAttemptRepository,
-                              LeaderboardRepository leaderboardRepository, LeaderboardPeriodService periods) {
+                              LeaderboardRepository leaderboardRepository, LeaderboardPeriodService periods,
+                              BadgeService badges) {
         this.testAttemptRepository = testAttemptRepository;
         this.leaderboardRepository = leaderboardRepository;
         this.periods = periods;
+        this.badges = badges;
     }
 
     private record StudentTest(Long student, Long test) {}
@@ -69,10 +72,21 @@ public class LeaderboardService {
 
     @Transactional
     public void recalculateAll() {
+        badges.evaluate(rewriteCurrentRankings());
+    }
+
+    @Transactional
+    public void recalculateAfterSubmission(Long studentId) {
+        Set<Long> candidateIds = rewriteCurrentRankings();
+        candidateIds.add(studentId);
+        badges.evaluate(candidateIds);
+    }
+
+    private Set<Long> rewriteCurrentRankings() {
         periods.lockActivePeriod();
         // A submission made while its test was withdrawn becomes eligible on republication.
         testAttemptRepository.restoreEligibleAttempts();
-        writeCurrent(calculate(testAttemptRepository.listEligibleForRanking(), Map.of()));
+        return writeCurrent(calculate(testAttemptRepository.listEligibleForRanking(), Map.of()));
     }
 
     /** Ranking queries supply attempts in submission order within each student and test. */
@@ -129,12 +143,14 @@ public class LeaderboardService {
         }
     }
 
-    void writeCurrent(List<RankedStudent> ranked) {
+    Set<Long> writeCurrent(List<RankedStudent> ranked) {
         List<Leaderboard> existing = leaderboardRepository.listAllForRecalculation();
         Map<RankingKey, Leaderboard> byKey = indexEntries(existing);
         Set<Leaderboard> used = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Long> candidateIds = new HashSet<>();
         Instant now = Instant.now();
         for (RankedStudent student : ranked) {
+            candidateIds.add(student.user().getId());
             Leaderboard entry = byKey.get(student.key());
             if (entry == null) {
                 entry = new Leaderboard();
@@ -149,23 +165,28 @@ public class LeaderboardService {
         }
         for (Leaderboard entry : existing) {
             if (!used.contains(entry)) {
+                candidateIds.add(entry.getUser().getId());
                 leaderboardRepository.delete(entry);
             }
         }
+        return candidateIds;
     }
 
     Map<RankingKey, Leaderboard> archivedEntries(LeaderboardPeriod period) {
         return indexEntries(leaderboardRepository.listArchivedEntries(period));
     }
 
-    void writeArchive(Map<RankingKey, Leaderboard> archived, List<RankedStudent> ranked) {
+    Set<Long> writeArchive(Map<RankingKey, Leaderboard> archived, List<RankedStudent> ranked) {
+        Set<Long> candidateIds = new HashSet<>();
         Instant now = Instant.now();
         for (RankedStudent student : ranked) {
+            candidateIds.add(student.user().getId());
             Leaderboard entry = archived.get(student.key());
             if (differs(entry, student)) {
                 update(entry, student, now);
             }
         }
+        return candidateIds;
     }
 
     static boolean differs(Leaderboard entry, RankedStudent student) {

@@ -261,6 +261,32 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @Query("""
         SELECT COUNT(a) > 0 FROM TestAttempt a
         WHERE a.user.id = :userId AND a.test.id = :testId
+          AND a.attemptType = 'REGULAR' AND a.status = 'IN_PROGRESS'
+        """)
+    boolean hasOpenRegularAttempt(@Param("userId") Long userId, @Param("testId") Long testId);
+
+    interface ExpiringAttempt {
+        Long getId();
+        Long getTestId();
+    }
+
+    String EXPIRED_REGULAR_ATTEMPTS = """
+        FROM TestAttempt a
+        WHERE a.attemptType = 'REGULAR' AND a.status = 'IN_PROGRESS' AND a.startedAt <= :cutoff
+        """;
+
+    @RestResource(exported = false)
+    @Query("SELECT a.id AS id, a.test.id AS testId " + EXPIRED_REGULAR_ATTEMPTS + " ORDER BY a.startedAt, a.id")
+    List<ExpiringAttempt> findExpiringAttempts(@Param("cutoff") Instant cutoff);
+
+    @RestResource(exported = false)
+    @Query("SELECT a " + EXPIRED_REGULAR_ATTEMPTS + " AND a.id = :id")
+    Optional<TestAttempt> findExpiredAttempt(@Param("id") Long id, @Param("cutoff") Instant cutoff);
+
+    @RestResource(exported = false)
+    @Query("""
+        SELECT COUNT(a) > 0 FROM TestAttempt a
+        WHERE a.user.id = :userId AND a.test.id = :testId
           AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR'
           AND (:excludedId IS NULL OR a.id <> :excludedId)
         """)

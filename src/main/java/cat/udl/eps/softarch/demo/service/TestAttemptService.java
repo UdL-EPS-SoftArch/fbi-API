@@ -21,8 +21,10 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,18 +43,23 @@ public class TestAttemptService {
     private final TestRepository testRepository;
     private final TestAttemptRepository attempts;
     private final LeaderboardPeriodService periods;
+    private final LeaderboardService leaderboards;
+    private final BadgeService badges;
 
     public TestAttemptService(QuestionRepository questionRepository,
                               AnswerOptionRepository answerOptionRepository,
                               AnswerAttemptRepository answerAttemptRepository,
                               TestRepository testRepository, TestAttemptRepository attempts,
-                              LeaderboardPeriodService periods) {
+                              LeaderboardPeriodService periods, LeaderboardService leaderboards,
+                              BadgeService badges) {
         this.questionRepository = questionRepository;
         this.answerOptionRepository = answerOptionRepository;
         this.answerAttemptRepository = answerAttemptRepository;
         this.testRepository = testRepository;
         this.attempts = attempts;
         this.periods = periods;
+        this.leaderboards = leaderboards;
+        this.badges = badges;
     }
 
     /**
@@ -62,16 +69,44 @@ public class TestAttemptService {
      */
     @Transactional
     public void submit(TestAttempt attempt) {
+        testRepository.lockForContentChange(attempt.getTest().getId()).orElseThrow();
+        gradeSubmission(attempt, Clock.systemUTC());
+    }
+
+    @Transactional
+    public void submitExpiredAttempt(TestAttemptRepository.ExpiringAttempt candidate, Instant cutoff, Clock clock) {
+        testRepository.lockForContentChange(candidate.getTestId()).orElseThrow();
+        // A manual submission or another scheduler may have completed it while we waited for the lock.
+        var expired = attempts.findExpiredAttempt(candidate.getId(), cutoff);
+        if (expired.isEmpty()) {
+            return;
+        }
+        TestAttempt attempt = expired.get();
+        gradeSubmission(attempt, clock);
+        attempts.save(attempt);
+        updateSubmissionAwards(attempt);
+    }
+
+    public void updateSubmissionAwards(TestAttempt attempt) {
+        if (Boolean.TRUE.equals(attempt.getOfficialRetake())) {
+            return;
+        }
+        if (Boolean.TRUE.equals(attempt.getCountsForLeaderboard())) {
+            leaderboards.recalculateAll();
+        }
+        badges.evaluate(attempt.getUser());
+    }
+
+    private void gradeSubmission(TestAttempt attempt, Clock clock) {
         Long testId = attempt.getTest().getId();
-        testRepository.lockForContentChange(testId).orElseThrow();
         if (isRegularStudentOfficialAttempt(attempt)) {
             // Withdrawn official tests can also count later if they are republished.
             periods.lockActivePeriod();
-            // A second attempt can have started before the first one was submitted.
+            // Older data can contain several open attempts for the same student and test.
             attempt.setOfficialRetake(attempts.hasOfficialSubmission(
                     attempt.getUser().getId(), testId, attempt.getId()));
         }
-        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
         List<Question> currentQuestions = questionRepository.listByTestId(testId);
         Map<Long, Question> questionsById = new HashMap<>();

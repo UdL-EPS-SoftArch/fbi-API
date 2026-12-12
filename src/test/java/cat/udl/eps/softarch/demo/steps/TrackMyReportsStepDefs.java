@@ -1,10 +1,8 @@
 package cat.udl.eps.softarch.demo.steps;
 
-import cat.udl.eps.softarch.demo.domain.Report;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
-import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import org.springframework.http.MediaType;
@@ -19,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 /** US-EST-43: track the status of my reports. */
 public class TrackMyReportsStepDefs {
@@ -40,16 +37,6 @@ public class TrackMyReportsStepDefs {
         this.platformProblems = platformProblems;
         this.userRepository = userRepository;
         this.jdbc = jdbc;
-    }
-
-    @Given("the administrator sets my report about {string} to {string}")
-    public void adminSetsReport(String title, String status) throws Exception {
-        adminSets(contentReports.lastReportAbout(title), status);
-    }
-
-    @Given("the administrator sets my platform problem to {string}")
-    public void adminSetsPlatformProblem(String status) throws Exception {
-        adminSets(platformProblems.lastPlatformProblem(), status);
     }
 
     @When("I open my reports")
@@ -113,16 +100,6 @@ public class TrackMyReportsStepDefs {
             userRepository.findByUsername(user).ifPresent(found ->
                     jdbc.update("DELETE FROM notification WHERE recipient_id = ?", found.getId()));
         }
-    }
-
-    private void adminSets(Long reportId, String status) throws Exception {
-        new AuthenticationStepDefs().iLoginAsWithPassword("admin", "password");
-        steps.result = steps.mockMvc.perform(patch("/reports/" + reportId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"" + Report.Status.valueOf(status) + "\"}")
-                .accept(MediaType.APPLICATION_JSON)
-                .with(AuthenticationStepDefs.authenticate()));
-        assertEquals(200, steps.result.andReturn().getResponse().getStatus());
     }
 
     private Long userId(String username) {

@@ -57,7 +57,8 @@ Feature: View the administrative audit log
 
   Scenario Outline: Closing a report is audited
     Given a pending report is the audit target
-    When I send audit operation "PATCH" to "{target}" with body '{"status":"<status>"}'
+    And I send audit operation "PATCH" to "{target}" with body '{"status":"IN_REVIEW"}'
+    When I send audit operation "PATCH" to "{target}" with body '{"status":"<status>","resolutionComment":"Audited closure"}'
     Then The response code is 200
     When I read the audit log
     Then the audit log records "REPORT_CLOSED" by "admin" for that target

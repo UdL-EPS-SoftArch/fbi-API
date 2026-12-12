@@ -150,12 +150,16 @@ public class ReportContentStepDefs {
     @Given("the administrator resolves my report about {string}")
     public void adminResolves(String title) throws Exception {
         new AuthenticationStepDefs().iLoginAsWithPassword("admin", "password");
-        steps.result = steps.mockMvc.perform(patch("/reports/" + lastReportByTest.get(title))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"RESOLVED\"}")
-                .accept(MediaType.APPLICATION_JSON)
-                .with(AuthenticationStepDefs.authenticate()));
-        assertEquals(200, steps.result.andReturn().getResponse().getStatus());
+        // Through review and with a comment, as the report lifecycle requires (US-ADM-28)
+        for (String body : List.of("{\"status\":\"IN_REVIEW\"}",
+                "{\"status\":\"RESOLVED\",\"resolutionComment\":\"Fixed\"}")) {
+            steps.result = steps.mockMvc.perform(patch("/reports/" + lastReportByTest.get(title))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .with(AuthenticationStepDefs.authenticate()));
+            assertEquals(200, steps.result.andReturn().getResponse().getStatus());
+        }
     }
 
     // Untagged: the platform problem scenarios reuse these steps too

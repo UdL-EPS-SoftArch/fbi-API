@@ -119,6 +119,7 @@ public class WebSecurityConfig {
                 officialResource(officialQuestion, writeRequests(paths, "/questions/{id}")),
                 officialResource(officialOption, writeRequests(paths, "/answerOptions/{id}")),
                 officialResource(officialTest, readRequests(paths, "/tests/{id}/publicationCheck")),
+                new OrRequestMatcher(readRequests(paths, "/tests/search/adminBySubject")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/generalStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/subjectStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),

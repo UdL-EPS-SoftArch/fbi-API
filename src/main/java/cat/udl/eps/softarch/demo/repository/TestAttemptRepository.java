@@ -267,6 +267,17 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     /** Attempts of any user, type and status: a test with at least one cannot be deleted (US-EST-09). */
     @RestResource(exported = false)
     long countByTest(Test test);
+
+    @RestResource(exported = false)
+    @Query("SELECT a.test.id AS testId, COUNT(a) AS attemptCount FROM TestAttempt a "
+            + "WHERE a.test.id IN :testIds GROUP BY a.test.id")
+    List<AttemptCount> countByTestIds(@Param("testIds") List<Long> testIds);
+
+    interface AttemptCount {
+        Long getTestId();
+        long getAttemptCount();
+    }
+
     /** Whether the test has results that can count in a leaderboard (US-ADM-09). */
     @RestResource(exported = false)
     @Query("SELECT COUNT(a) > 0 FROM TestAttempt a " +

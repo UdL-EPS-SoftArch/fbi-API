@@ -15,6 +15,7 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +70,23 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
 
     @Query("SELECT t FROM Test t LEFT JOIN t.author author WHERE t.subject = :subject AND (" + VISIBILITY_CLAUSE + ")")
     Page<Test> findBySubject(@Param("subject") Subject subject, Pageable pageable);
+
+    String ADMIN_SUBJECT_TEST_FILTERS = """
+        WHERE t.subject = :subject
+          AND NOT (t.testType = 'CUSTOM' AND t.status = 'DRAFT')
+          AND (:type IS NULL OR t.testType = :type)
+          AND (:status IS NULL OR t.status = :status)
+        """;
+
+    @RestResource(path = "adminBySubject", rel = "adminBySubject")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(value = "SELECT t FROM Test t LEFT JOIN FETCH t.author " + ADMIN_SUBJECT_TEST_FILTERS
+            + " ORDER BY t.id",
+           countQuery = "SELECT COUNT(t) FROM Test t " + ADMIN_SUBJECT_TEST_FILTERS)
+    Page<Test> findAdminBySubject(@Param("subject") Subject subject,
+                                  @Param("type") Test.TestType type,
+                                  @Param("status") Test.Status status,
+                                  Pageable pageable);
 
     @Query("SELECT t FROM Test t WHERE t.subject = :subject AND t.status = 'PUBLISHED' AND t.isPublic = true AND "
            + DISCOVERABLE_AUTHOR_CLAUSE)

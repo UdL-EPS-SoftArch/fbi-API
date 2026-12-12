@@ -2,12 +2,24 @@ package cat.udl.eps.softarch.demo.steps;
 
 import cat.udl.eps.softarch.demo.domain.*;
 import cat.udl.eps.softarch.demo.repository.*;
+import io.cucumber.java.After;
 import io.cucumber.java.en.*;
 import org.json.*;
+import org.springframework.hateoas.Link;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import java.net.URI;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,21 +31,30 @@ public class TakeOfficialTestStepDefs {
     private final TestRepository tests;
     private final QuestionRepository questions;
     private final AnswerOptionRepository options;
+    private final JdbcTemplate jdbc;
+    private final RecoveryTestConfiguration.MutableClock clock;
     private Test test;
     private final List<Question> items = new ArrayList<>();
     private final List<List<AnswerOption>> choices = new ArrayList<>();
     private String student;
     private String attempt;
     private String answer;
+    private JSONObject reopenedAttempts;
+    private List<MockHttpServletResponse> concurrentStarts;
+    private String automaticSubmissionTime;
+    private boolean advancedExpiryClock;
 
     public TakeOfficialTestStepDefs(StepDefs steps, UserRepository users, SubjectRepository subjects,
-                                    TestRepository tests, QuestionRepository questions, AnswerOptionRepository options) {
+                                    TestRepository tests, QuestionRepository questions, AnswerOptionRepository options,
+                                    JdbcTemplate jdbc, RecoveryTestConfiguration.MutableClock clock) {
         this.steps = steps;
         this.users = users;
         this.subjects = subjects;
         this.tests = tests;
         this.questions = questions;
         this.options = options;
+        this.jdbc = jdbc;
+        this.clock = clock;
     }
 
     private void login(String username) {
@@ -63,6 +84,15 @@ public class TakeOfficialTestStepDefs {
     }
 
     private void fixture(int questionCount) {
+        fixture(questionCount, Test.TestType.OFFICIAL);
+    }
+
+    @Given("a published {word} test for resuming attempts")
+    public void resumableTest(String type) {
+        fixture(2, Test.TestType.valueOf(type.toUpperCase(Locale.ROOT)));
+    }
+
+    private void fixture(int questionCount, Test.TestType type) {
         student = "attempt-" + UUID.randomUUID();
         User user = new User();
         user.setUsername(student);
@@ -77,7 +107,7 @@ public class TakeOfficialTestStepDefs {
         test.setTitle("Attempt " + UUID.randomUUID());
         test.setSubject(subject);
         test.setAuthor(users.findByUsername("admin").orElseThrow());
-        test.setTestType(Test.TestType.OFFICIAL);
+        test.setTestType(type);
         test.setStatus(Test.Status.PUBLISHED);
         test.setIsPublic(true);
         test = tests.save(test);
@@ -105,10 +135,14 @@ public class TakeOfficialTestStepDefs {
     @When("the student starts an official attempt")
     public void start() throws Exception {
         login(student);
-        MockHttpServletResponse response = request(post("/testAttempts"), new JSONObject().put("test", test.getUri()));
+        MockHttpServletResponse response = startRequest();
         assertEquals(201, response.getStatus(), response.getContentAsString());
         attempt = response.getHeader("Location");
         assertNotNull(attempt);
+    }
+
+    private MockHttpServletResponse startRequest() throws Exception {
+        return request(post("/testAttempts"), new JSONObject().put("test", test.getUri()));
     }
 
     @Then("the official attempt exposes its questions without answer keys")
@@ -324,17 +358,21 @@ public class TakeOfficialTestStepDefs {
 
     @When("two confirmation requests are sent concurrently")
     public void concurrentConfirmations() throws Exception {
-        var start = new java.util.concurrent.CountDownLatch(1);
-        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Callable<MockHttpServletResponse> task = () -> {
-                start.await();
-                return request(patch(attempt), new JSONObject().put("status", "SUBMITTED"));
+        var responses = runConcurrently(() -> request(patch(attempt), new JSONObject().put("status", "SUBMITTED")));
+        firstConfirmation = responses.getFirst();
+        secondConfirmation = responses.getLast();
+    }
+
+    private List<MockHttpServletResponse> runConcurrently(Callable<MockHttpServletResponse> request) throws Exception {
+        var start = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Callable<MockHttpServletResponse> task = () -> {
+                start.await(5, TimeUnit.SECONDS);
+                return request.call();
             };
             var first = executor.submit(task);
             var second = executor.submit(task);
-            start.countDown();
-            firstConfirmation = first.get(20, java.util.concurrent.TimeUnit.SECONDS);
-            secondConfirmation = second.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
         }
     }
 
@@ -355,4 +393,140 @@ public class TakeOfficialTestStepDefs {
         assertEquals(1, attempts.getJSONObject("page").getInt("totalElements"));
     }
 
+    @When("the student reopens the test")
+    public void reopenTest() throws Exception {
+        login(student);
+        reopenedAttempts = readJson(get("/testAttempts/search/findByTest").param("test", test.getUri()));
+    }
+
+    @Then("the original attempt is still in progress with the latest saved selection")
+    public void resumedAttempt() throws Exception {
+        String discoveredAttempt = assertOnlyOpenAttempt();
+        JSONObject answers = readJson(get("/answerAttempts/search/findByAttempt").param("attempt", discoveredAttempt));
+        assertEquals(1, answers.getJSONObject("page").getInt("totalElements"));
+        JSONObject savedAnswer = answers.getJSONObject("_embedded").getJSONArray("answerAttempts").getJSONObject(0);
+        JSONObject question = readJson(get(link(savedAnswer, "question")));
+        JSONObject selection = readJson(get(link(savedAnswer, "selectedOption")));
+        assertEquals(items.getFirst().getUri(), URI.create(link(question, "self")).getPath());
+        assertEquals(choices.getFirst().getFirst().getUri(), URI.create(link(selection, "self")).getPath());
+    }
+
+    @When("the student sends two concurrent start requests for the test")
+    public void concurrentStarts() throws Exception {
+        login(student);
+        concurrentStarts = runConcurrently(this::startRequest);
+    }
+
+    @Then("one start succeeds and the other conflicts")
+    public void onlyOneStartSucceeds() {
+        var statuses = concurrentStarts.stream().map(MockHttpServletResponse::getStatus).sorted().toList();
+        assertEquals(List.of(201, 409), statuses);
+        attempt = concurrentStarts.stream().filter(response -> response.getStatus() == 201)
+                .findFirst().orElseThrow().getHeader("Location");
+        assertNotNull(attempt);
+    }
+
+    @Then("the successful start is the only open attempt")
+    public void successfulStartIsOnlyOpenAttempt() throws Exception {
+        reopenTest();
+        assertOnlyOpenAttempt();
+    }
+
+    private String assertOnlyOpenAttempt() throws JSONException {
+        assertEquals(1, reopenedAttempts.getJSONObject("page").getInt("totalElements"));
+        JSONObject entry = reopenedAttempts.getJSONObject("_embedded").getJSONArray("testAttempts").getJSONObject(0);
+        assertEquals("IN_PROGRESS", entry.getString("status"));
+        String discoveredAttempt = link(entry, "self");
+        assertEquals(URI.create(attempt).getPath(), URI.create(discoveredAttempt).getPath());
+        return discoveredAttempt;
+    }
+
+    @When("the student submits the open attempt")
+    public void submitOpenAttempt() throws Exception {
+        submit();
+    }
+
+    @Then("the student can start a new attempt on the same test")
+    public void startAfterSubmission() throws Exception {
+        String submittedAttempt = attempt;
+        start();
+        assertNotEquals(submittedAttempt, attempt);
+        assertEquals("IN_PROGRESS", readJson(get(attempt)).getString("status"));
+    }
+
+    @Then("the open attempt and its saved answer have no grade")
+    public void attemptHasNoGrade() throws Exception {
+        JSONObject openAttempt = readJson(get(attempt));
+        assertEquals("IN_PROGRESS", openAttempt.getString("status"));
+        assertTrue(openAttempt.isNull("score"));
+        assertTrue(openAttempt.isNull("submittedAt"));
+        JSONObject ungradedAnswer = readJson(get(answer));
+        assertTrue(ungradedAnswer.isNull("isCorrect"));
+        assertTrue(ungradedAnswer.isNull("awardedScore"));
+    }
+
+    @Given("the open attempt is one second short of seven days with a recently edited answer")
+    public void ageOpenAttempt() {
+        // HTTP writes use wall time today. Align the stored timestamps with the test clock.
+        var now = clock.instant();
+        assertEquals(1, jdbc.update("UPDATE test_attempt SET started_at = ? WHERE id = ?",
+                Timestamp.from(now.minus(Duration.ofDays(7)).plusSeconds(1)), resourceId(attempt)));
+        assertEquals(1, jdbc.update("UPDATE answer_attempt SET answered_at = ? WHERE id = ?",
+                Timestamp.from(now), resourceId(answer)));
+    }
+
+    @When("one second elapses for the open attempt")
+    public void advanceExpiryClock() {
+        clock.advanceSeconds(1);
+        advancedExpiryClock = true;
+    }
+
+    @After("@us-est-45")
+    public void restoreExpiryClock() {
+        if (advancedExpiryClock) {
+            clock.advanceSeconds(-1);
+        }
+    }
+
+    @When("the scheduled attempt expiry runs")
+    public void runAttemptExpiry() {
+        var scheduler = steps.wac.getBean(ScheduledAnnotationBeanPostProcessor.class);
+        scheduler.getScheduledTasks().stream()
+                .map(task -> task.getTask())
+                .filter(task -> task.toString().endsWith(".expireUnfinishedAttempts"))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing scheduled expireUnfinishedAttempts task"))
+                .getRunnable().run();
+    }
+
+    @Then("the expired attempt is graded using the last saved selection")
+    public void automaticallySubmitted() throws Exception {
+        JSONObject result = readJson(get(attempt));
+        assertConfirmationResult(result);
+        assertSelection(choices.getFirst().getFirst());
+        automaticSubmissionTime = result.getString("submittedAt");
+        assertEquals(clock.instant(), Instant.parse(automaticSubmissionTime));
+    }
+
+    @Then("the automatic submission result and timestamp are unchanged")
+    public void automaticSubmissionUnchanged() throws Exception {
+        JSONObject result = readJson(get(attempt));
+        assertConfirmationResult(result);
+        assertEquals(automaticSubmissionTime, result.getString("submittedAt"));
+    }
+
+    private JSONObject readJson(MockHttpServletRequestBuilder builder) throws Exception {
+        MockHttpServletResponse response = request(builder, new JSONObject());
+        assertEquals(200, response.getStatus(), response.getContentAsString());
+        return new JSONObject(response.getContentAsString());
+    }
+
+    private String link(JSONObject resource, String relation) throws JSONException {
+        String href = resource.getJSONObject("_links").getJSONObject(relation).getString("href");
+        return Link.of(href).expand().getHref();
+    }
+
+    private long resourceId(String uri) {
+        String path = URI.create(uri).getPath();
+        return Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
+    }
 }

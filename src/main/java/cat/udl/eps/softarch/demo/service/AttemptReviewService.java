@@ -106,7 +106,7 @@ public class AttemptReviewService {
         return new AttemptReview(attempt.getId(), attempt.getScore(), attempt.getMaxScore(),
                 new AttemptReview.Counts(value(attempt.getCorrectCount()), value(attempt.getIncorrectCount()),
                         value(attempt.getUnansweredCount())),
-                filter, items, attempt.isWithdrawn());
+                filter, items, attempt.isWithdrawn(), attempt.getTestVersion());
     }
 
     private AttemptReview.Option option(Long id, Map<Long, String> texts) {

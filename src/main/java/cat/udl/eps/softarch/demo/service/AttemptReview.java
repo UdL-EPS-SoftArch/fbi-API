@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
@@ -9,7 +10,8 @@ import java.util.List;
  * withdrawn, so the attempt does not count (US-EST-37).
  */
 public record AttemptReview(Long attemptId, Integer score, Integer maxScore, Counts counts, Outcome filter,
-                            List<Item> questions, boolean withdrawn) {
+                            List<Item> questions, boolean withdrawn,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Long testVersion) {
 
     public enum Outcome {
         CORRECT, INCORRECT, UNANSWERED

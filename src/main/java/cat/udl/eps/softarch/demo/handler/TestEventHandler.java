@@ -32,6 +32,7 @@ import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
+import cat.udl.eps.softarch.demo.service.OfficialTestEditService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 
 @Component
@@ -48,13 +49,14 @@ public class TestEventHandler {
     final QuestionReorderRepository questionReorderRepository;
     final HttpServletRequest request; // proxy of the current request
     private final AuditLogService audit;
+    private final OfficialTestEditService officialEdits;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
                             TestContentService testContentService, Validator validator,
                             TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
                             QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
                             QuestionReorderRepository questionReorderRepository, HttpServletRequest request,
-                            AuditLogService audit) {
+                            AuditLogService audit, OfficialTestEditService officialEdits) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
@@ -66,6 +68,7 @@ public class TestEventHandler {
         this.questionReorderRepository = questionReorderRepository;
         this.request = request;
         this.audit = audit;
+        this.officialEdits = officialEdits;
     }
 
     @HandleBeforeCreate
@@ -165,7 +168,11 @@ public class TestEventHandler {
         setPublishedAt(test);
         auditTransition(user, test, stored.getStatus());
         if (officialChange && (contentChanged || !Objects.equals(stored.getIsPublic(), test.getIsPublic()))) {
-            audit.record(user, Action.TEST_UPDATED, test, "Official test details updated");
+            if (test.getTestType() == Test.TestType.OFFICIAL) {
+                test.setOfficialEdit(officialEdits.recordEdit(user, test, "Official test details updated"));
+            } else {
+                audit.record(user, Action.TEST_UPDATED, test, "Official test details updated");
+            }
         }
     }
 

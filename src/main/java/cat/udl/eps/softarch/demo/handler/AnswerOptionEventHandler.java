@@ -1,13 +1,14 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.AnswerOption;
+import cat.udl.eps.softarch.demo.domain.OfficialTestEdit;
 import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
-import cat.udl.eps.softarch.demo.service.AuditLogService;
+import cat.udl.eps.softarch.demo.service.OfficialTestEditService;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.rest.core.annotation.*;
@@ -22,14 +23,14 @@ public class AnswerOptionEventHandler {
     final AnswerOptionRepository answerOptionRepository;
     final TestRepository tests;
     final JdbcTemplate jdbc;
-    private final AuditLogService audit;
+    private final OfficialTestEditService officialEdits;
 
     public AnswerOptionEventHandler(AnswerOptionRepository answerOptionRepository, TestRepository tests,
-                                    JdbcTemplate jdbc, AuditLogService audit) {
+                                    JdbcTemplate jdbc, OfficialTestEditService officialEdits) {
         this.tests = tests;
         this.jdbc = jdbc;
         this.answerOptionRepository = answerOptionRepository;
-        this.audit = audit;
+        this.officialEdits = officialEdits;
     }
 
     @HandleBeforeCreate
@@ -52,6 +53,7 @@ public class AnswerOptionEventHandler {
         if (option.getOrderIndex() == null) {
             option.setOrderIndex(answerOptionRepository.maxOrderIndex(questionId) + 1);
         }
+        officialEdits.preserveLegacyReviewText(option.getQuestion().getTest());
         tests.clearValidation(option.getQuestion().getTest().getId());
     }
 
@@ -77,19 +79,33 @@ public class AnswerOptionEventHandler {
         boolean movedBetweenTests = !sourceTest.equals(targetTest);
         Test secondLocked = movedBetweenTests
                 ? tests.lockForContentChange(Math.max(sourceTest, targetTest)).orElseThrow() : firstLocked;
-        checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
-        if (!Objects.equals(stored.getQuestionId(), option.getQuestion().getId())
-                || !Objects.equals(stored.getOptionText(), option.getOptionText())
-                || !Objects.equals(stored.getIsCorrect(), option.getIsCorrect())
-                || !Objects.equals(stored.getOrderIndex(), option.getOrderIndex())) {
-            tests.clearValidation(sourceTest);
-            if (movedBetweenTests) {
-                tests.clearValidation(targetTest);
-                Test source = sourceTest.equals(firstLocked.getId()) ? firstLocked : secondLocked;
-                audit.recordOfficialTestEdit(user, source, "Answer option moved to another test");
-            }
-            audit.recordOfficialTestEdit(user, option.getQuestion().getTest(), "Answer option updated");
+        stored = answerOptionRepository.findSnapshotById(option.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The answer option was deleted"));
+        if (!option.hasPersistenceVersion(stored.getPersistenceVersion())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The answer option was edited concurrently");
         }
+        boolean movedBetweenQuestions = !Objects.equals(stored.getQuestionId(), option.getQuestion().getId());
+        boolean changedCorrectness = !Objects.equals(stored.getIsCorrect(), option.getIsCorrect());
+        if (movedBetweenQuestions
+                || !Objects.equals(stored.getOptionText(), option.getOptionText())
+                || changedCorrectness
+                || !Objects.equals(stored.getOrderIndex(), option.getOrderIndex())) {
+            Test source = sourceTest.equals(firstLocked.getId()) ? firstLocked : secondLocked;
+            Test target = targetTest.equals(firstLocked.getId()) ? firstLocked : secondLocked;
+            officialEdits.preserveLegacyReviewText(source);
+            tests.clearValidation(sourceTest);
+            OfficialTestEdit sourceEdit = null;
+            if (movedBetweenTests) {
+                officialEdits.preserveLegacyReviewText(target);
+                tests.clearValidation(targetTest);
+                sourceEdit = officialEdits.recordEdit(user, source, "Answer option moved to another test");
+            }
+            boolean replacesKey = Boolean.TRUE.equals(option.getIsCorrect()) && (changedCorrectness || movedBetweenQuestions);
+            OfficialTestEdit targetEdit = officialEdits.recordEdit(user, target, "Answer option updated",
+                    replacesKey ? option : null);
+            option.setOfficialEdit(targetEdit != null ? targetEdit : sourceEdit);
+        }
+        checkNotDuplicate(option.getQuestion().getId(), option.getOptionText(), option.getId());
     }
 
     // A question has a single correct answer: marking an option unmarks the previous one.
@@ -97,8 +113,9 @@ public class AnswerOptionEventHandler {
     // keeps both writes in the request transaction).
     @HandleAfterCreate
     public void handleAnswerOptionPostCreate(AnswerOption option) {
+        option.setOfficialEdit(officialEdits.recordEdit(CurrentUser.get(), option.getQuestion().getTest(),
+                "Answer option added", Boolean.TRUE.equals(option.getIsCorrect()) ? option : null));
         unmarkOtherCorrectOptions(option);
-        audit.recordOfficialTestEdit(CurrentUser.get(), option.getQuestion().getTest(), "Answer option added");
     }
 
     @HandleAfterSave
@@ -116,12 +133,13 @@ public class AnswerOptionEventHandler {
     public void handleAnswerOptionPreDelete(AnswerOption option) {
         checkTargetQuestion(option.getQuestion(), CurrentUser.get());
         lockTest(option.getQuestion());
+        officialEdits.preserveLegacyReviewText(option.getQuestion().getTest());
         tests.clearValidation(option.getQuestion().getTest().getId());
         jdbc.update("UPDATE attempt_question_snapshot SET selected_option_id = ? WHERE question_id = ? " +
                 "AND attempt_id IN (SELECT attempt_id FROM answer_attempt WHERE selected_option_id = ?)",
                 option.getId(), option.getQuestion().getId(), option.getId());
         jdbc.update("UPDATE answer_attempt SET selected_option_id = NULL WHERE selected_option_id = ?", option.getId());
-        audit.recordOfficialTestEdit(CurrentUser.get(), option.getQuestion().getTest(), "Answer option deleted");
+        officialEdits.recordEdit(CurrentUser.get(), option.getQuestion().getTest(), "Answer option deleted");
     }
 
     private void lockTest(Question question) {

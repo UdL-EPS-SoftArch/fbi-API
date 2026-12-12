@@ -2,6 +2,7 @@ package cat.udl.eps.softarch.demo.domain;
 
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.*;
@@ -36,6 +37,17 @@ public class TestAttempt extends UriEntity<Long> {
     @ManyToOne
     @JsonIdentityReference(alwaysAsId = true)
     private Test test;
+
+    private Long testVersion;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Long getTestVersion() {
+        if (testVersion == null && test != null && test.getTestType() == Test.TestType.OFFICIAL) {
+            return Test.INITIAL_CONTENT_VERSION;
+        }
+        return testVersion;
+    }
 
     @ManyToOne
     @JsonIdentityReference(alwaysAsId = true)

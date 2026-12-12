@@ -138,6 +138,8 @@ public class WebSecurityConfig {
             .authorizeHttpRequests((auth) -> auth
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()
                 .requestMatchers("/password-changes/**").denyAll()
+                .requestMatchers(HttpMethod.POST, "/account-deletions").authenticated()
+                .requestMatchers("/account-deletions/**").denyAll()
                 .requestMatchers(administrativeRoutes).hasRole("ADMIN")
                 .requestMatchers("/test-validations", "/test-validations/**").denyAll()
                 .requestMatchers("/administrator-role-changes", "/administrator-role-changes/**").denyAll()

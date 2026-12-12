@@ -30,8 +30,8 @@ public interface TestDetailProjection {
     @Value("#{@questionRepository.countByTestId(target.id)}")
     long getQuestionCount();
 
-    /** Public name (username) of the author; only shown for custom tests. */
-    @Value("#{target.testType.name() == 'CUSTOM' && target.author != null ? target.author.username : null}")
+    /** Public name of the author ("Deleted user" once deleted); only shown for custom tests. */
+    @Value("#{target.testType.name() == 'CUSTOM' && target.author != null ? target.author.displayName : null}")
     String getAuthorName();
 
     interface SubjectExcerpt {

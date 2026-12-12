@@ -72,6 +72,24 @@ public class User extends UriEntity<Long> implements UserDetails {
 	@JsonSerialize(using = PrivateProfileFieldSerializer.class)
 	private boolean emailVerified = true;
 
+	// Accounts deleted by their owner (US-EST-48) keep their row, anonymized, so that attempts,
+	// rankings and reports stay consistent; they cannot log in and are shown as "Deleted user".
+	public static final String DELETED_USER_NAME = "Deleted user";
+
+	@JsonIgnore
+	private Instant deletedAt;
+
+	@JsonIgnore
+	public boolean isDeleted() {
+		return deletedAt != null;
+	}
+
+	/** Public name shown next to results and authored content. */
+	@JsonIgnore
+	public String getDisplayName() {
+		return isDeleted() ? DELETED_USER_NAME : username;
+	}
+
 	// Suspended accounts cannot log in (US-AUT-02). Managed by administrators (US-ADM-33).
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
 	@JsonSerialize(using = PrivateProfileFieldSerializer.class)
@@ -166,7 +184,7 @@ public class User extends UriEntity<Long> implements UserDetails {
 	@Override
 	@JsonSerialize(using = ProfileVisibilitySerializer.class)
 	public boolean isAccountNonExpired() {
-		return true;
+		return deletedAt == null;
 	}
 
 	@Override

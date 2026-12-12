@@ -9,7 +9,7 @@ Feature: Access Report a Problem from the platform information
 
   Scenario: A visitor cannot submit a report
     Given I'm not logged in
-    When I report a platform problem with reason "The page does not load"
+    When I report a platform problem with description "The page does not load"
     Then The response code is 401
     And The response has no body or redirect
 
@@ -21,5 +21,5 @@ Feature: Access Report a Problem from the platform information
 
   Scenario: A student can submit a report
     Given I login as "user" with password "password"
-    When I report a platform problem with reason "The page does not load"
+    When I report a platform problem with description "The page does not load"
     Then The response code is 201

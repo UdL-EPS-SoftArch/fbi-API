@@ -69,7 +69,7 @@ public class RateLimitStepDefs {
         for (int i = 0; i < count; i++) {
             stepDefs.result = stepDefs.mockMvc.perform(post("/reports")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"reason\":\"Rate limit test report\"}")
+                    .content("{\"reason\":\"BUG\",\"description\":\"Rate limit test report\"}")
                     .accept(MediaType.APPLICATION_JSON)
                     .with(AuthenticationStepDefs.authenticate()));
             if (i < count - 1) {

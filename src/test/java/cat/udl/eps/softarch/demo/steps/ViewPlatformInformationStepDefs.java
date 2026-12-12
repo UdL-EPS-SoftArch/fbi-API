@@ -18,12 +18,12 @@ public class ViewPlatformInformationStepDefs {
         this.stepDefs = stepDefs;
     }
 
-    @When("I report a platform problem with reason {string}")
-    public void iReportAPlatformProblem(String reason) throws Exception {
+    @When("I report a platform problem with description {string}")
+    public void iReportAPlatformProblem(String description) throws Exception {
         stepDefs.result = stepDefs.mockMvc.perform(
                         post("/reports")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(new JSONObject().put("reason", reason).toString())
+                                .content(new JSONObject().put("reason", "BUG").put("description", description).toString())
                                 .accept(MediaType.APPLICATION_JSON)
                                 .with(AuthenticationStepDefs.authenticate()))
                 .andDo(print());

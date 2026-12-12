@@ -148,13 +148,14 @@ public class TestEventHandler {
             SensitiveActionConfirmation.require(request);
         }
         defaultToPublic(test, stored);
-        // Validated when the test becomes published (first publication or republication), with the
-        // whole checklist; an already published test only has to keep its visibility rule
+        // Enforce the full checklist on publication, and report a checklist if a metadata edit
+        // leaves a published custom test without its required title or subject.
         if (test.getStatus() == Test.Status.PUBLISHED) {
             if (stored.getStatus() != Test.Status.PUBLISHED) {
                 testContentService.checkPublishable(test);
                 validatePublishedTest(test);
             } else {
+                testContentService.checkPublishedCustomDetails(test);
                 validatePublishedTest(test);
                 testContentService.checkVisibility(test);
             }

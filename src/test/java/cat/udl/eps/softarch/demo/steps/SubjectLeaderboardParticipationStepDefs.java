@@ -288,7 +288,7 @@ public class SubjectLeaderboardParticipationStepDefs {
         return publishedTests.get(test).correctOptions().get(number - 1).getQuestion();
     }
 
-    @After("@US-EST-05 or @US-EST-06 or @US-EST-49 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27")
+    @After("@US-EST-05 or @US-EST-06 or @US-EST-49 or @US-ADM-10 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);

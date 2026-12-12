@@ -272,15 +272,34 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
            "AND (a.countsForLeaderboard = false OR a.countsForLeaderboard IS NULL)")
     void restoreEligibleAttempts();
 
-    /** Eligible submissions in the active period. A period without a start includes legacy results. */
-    @RestResource(exported = false)
-    @Query("SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject s " +
+    /** Submissions made in the active period. A period without a start includes legacy results. */
+    String IN_ACTIVE_PERIOD =
+           "NOT EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.endsAt IS NULL AND p.startsAt IS NOT NULL " +
+           "AND (a.submittedAt IS NULL OR a.submittedAt < p.startsAt)) ";
+
+    /** Submissions that count for the rankings; shared by the leaderboards and the score breakdown. */
+    String ELIGIBLE_FOR_RANKING =
+           "SELECT a FROM TestAttempt a JOIN FETCH a.user u JOIN FETCH a.test t JOIN FETCH t.subject s " +
            "WHERE a.countsForLeaderboard = true AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
            "AND t.testType = 'OFFICIAL' AND t.status = 'PUBLISHED' AND t.isPublic = true AND u.role = 'STUDENT' " +
-           "AND NOT EXISTS (SELECT p FROM LeaderboardPeriod p WHERE p.endsAt IS NULL AND p.startsAt IS NOT NULL " +
-           "AND (a.submittedAt IS NULL OR a.submittedAt < p.startsAt)) " +
-           "ORDER BY u.id, t.id, a.submittedAt, a.id")
+           "AND " + IN_ACTIVE_PERIOD;
+
+    /** Eligible submissions in the active period. */
+    @RestResource(exported = false)
+    @Query(ELIGIBLE_FOR_RANKING + "ORDER BY u.id, t.id, a.submittedAt, a.id")
     List<TestAttempt> listEligibleForRanking();
+
+    /** The same eligible submissions, restricted to one user (score breakdown, US-EST-36). */
+    @RestResource(exported = false)
+    @Query(ELIGIBLE_FOR_RANKING + "AND u.id = :userId ORDER BY u.id, t.id, a.submittedAt, a.id")
+    List<TestAttempt> listEligibleForRankingByUserId(@Param("userId") Long userId);
+
+    /** Withdrawn official tests the user submitted in the active period: listed as not counting (US-EST-36). */
+    @RestResource(exported = false)
+    @Query("SELECT DISTINCT t FROM TestAttempt a JOIN a.test t JOIN FETCH t.subject " +
+           "WHERE a.user.id = :userId AND a.status = 'SUBMITTED' AND a.attemptType = 'REGULAR' " +
+           "AND t.testType = 'OFFICIAL' AND t.status = 'WITHDRAWN' AND " + IN_ACTIVE_PERIOD)
+    List<Test> listWithdrawnOfficialTestsSubmittedBy(@Param("userId") Long userId);
 
     /** Regular submitted attempts of a user on official tests (badge evaluation, 2.4.6). */
     @RestResource(exported = false)

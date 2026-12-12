@@ -15,7 +15,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,14 +66,10 @@ public class LeaderboardService {
         testAttemptRepository.restoreEligibleAttempts();
         // Eligible attempts are ordered by user, test, submission time and ID.
         Map<String, Totals> subjectTotals = new LinkedHashMap<>();
-        Set<String> countedTests = new HashSet<>();
-        for (TestAttempt attempt : testAttemptRepository.listEligibleForRanking()) {
+        for (TestAttempt attempt : CountedAttempts.firstPerUserAndTest(testAttemptRepository.listEligibleForRanking())) {
             User user = attempt.getUser();
-            if (!countedTests.add(user.getId() + ":" + attempt.getTest().getId())) {
-                continue;
-            }
             Subject subject = attempt.getTest().getSubject();
-            int score = attempt.getScore() == null ? 0 : attempt.getScore();
+            int score = CountedAttempts.score(attempt);
             int seconds = attempt.getDurationSeconds() == null ? 0 : attempt.getDurationSeconds();
             String subjectKey = user.getId() + ":" + subject.getId();
             subjectTotals.computeIfAbsent(subjectKey, ignored -> new Totals(user, subject))

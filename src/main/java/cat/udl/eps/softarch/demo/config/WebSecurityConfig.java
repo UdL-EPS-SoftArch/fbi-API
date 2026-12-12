@@ -139,6 +139,9 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/users").authenticated()
                 .requestMatchers(HttpMethod.POST, "/users").anonymous()
                 .requestMatchers(HttpMethod.POST, "/users/*").denyAll()
+                // US-EST-36: the score breakdown is private, even for administrators
+                .requestMatchers(readRequests(paths, "/users/{id}/scoreBreakdown"))
+                    .access(resourceAccess(WebSecurityConfig::itemId, foreignUser, false))
                 .requestMatchers(HttpMethod.GET, "/featuredTests", "/leaderboardSummary").permitAll()
                 .requestMatchers(HttpMethod.GET, "/subjects/*", "/tests/*", "/badges/*", "/leaderboards/*").permitAll() // Public area for visitors
                 .requestMatchers(HttpMethod.GET, publicReads).permitAll()

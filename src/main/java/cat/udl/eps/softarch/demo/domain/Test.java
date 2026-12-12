@@ -66,8 +66,8 @@ public class Test extends UriEntity<Long> {
 
     @JsonProperty(value = "version", access = JsonProperty.Access.READ_ONLY)
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public Long getOfficialVersion() {
-        return testType == TestType.OFFICIAL ? getContentVersion() : null;
+    public Long getTestVersion() {
+        return getContentVersion();
     }
 
     @JsonIgnore

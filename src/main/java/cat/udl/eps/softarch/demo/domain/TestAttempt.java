@@ -43,7 +43,7 @@ public class TestAttempt extends UriEntity<Long> {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public Long getTestVersion() {
-        if (testVersion == null && test != null && test.getTestType() == Test.TestType.OFFICIAL) {
+        if (testVersion == null && test != null) {
             return Test.INITIAL_CONTENT_VERSION;
         }
         return testVersion;

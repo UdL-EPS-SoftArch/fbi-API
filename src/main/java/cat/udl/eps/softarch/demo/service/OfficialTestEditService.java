@@ -29,12 +29,17 @@ public class OfficialTestEditService {
         return recordEdit(actor, test, reason, null);
     }
 
-    /** Called with the test locked for content changes, like starting and submitting attempts. */
+    /**
+     * Called with the test locked for content changes, like starting and submitting attempts.
+     * A content edit to a test with submitted attempts creates a new version, official or custom
+     * (US-ADM-31): past attempts keep the version they were taken on. Only official edits are
+     * audited and can offer the leaderboard correction, since custom tests do not rank.
+     */
     public OfficialTestEdit recordEdit(User actor, Test test, String reason, AnswerOption replacementKey) {
-        if (test.getTestType() != Test.TestType.OFFICIAL) {
-            return null;
+        boolean official = test.getTestType() == Test.TestType.OFFICIAL;
+        if (official) {
+            audit.record(actor, Action.TEST_UPDATED, test, reason);
         }
-        audit.record(actor, Action.TEST_UPDATED, test, reason);
         long count = attempts.countByTestIdAndStatusAndAttemptType(
                 test.getId(), TestAttempt.Status.SUBMITTED, TestAttempt.AttemptType.REGULAR);
         if (count == 0) {
@@ -42,16 +47,13 @@ public class OfficialTestEditService {
         }
         long version = test.getContentVersion() + 1;
         test.setContentVersion(version);
-        boolean offerCorrection = replacementKey != null && attempts.hasResultsAffectedByAnswerKey(
+        boolean offerCorrection = official && replacementKey != null && attempts.hasResultsAffectedByAnswerKey(
                 test.getId(), replacementKey.getQuestion().getId(), replacementKey.getId());
         return new OfficialTestEdit(version, count, offerCorrection);
     }
 
     /** Preserve the text an older review falls back to before changing the live questions or options. */
     public void preserveLegacyReviewText(Test test) {
-        if (test.getTestType() != Test.TestType.OFFICIAL) {
-            return;
-        }
         jdbc.update("""
             UPDATE attempt_question_snapshot s
             SET question_text = (SELECT q.question_text FROM question q WHERE q.id = s.question_id)

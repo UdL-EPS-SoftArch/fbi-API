@@ -53,7 +53,7 @@ public class TestAttemptEventHandler {
         Test lockedTest = tests.lockForContentChange(test.getId()).orElseThrow();
         TestRepository.TestSnapshot storedTest = tests.findSnapshotById(test.getId()).orElseThrow();
         checkAvailable(storedTest, user, admin);
-        attempt.setTestVersion(lockedTest.getOfficialVersion());
+        attempt.setTestVersion(lockedTest.getTestVersion());
         if (!admin && testAttemptRepository.hasOpenRegularAttempt(user.getId(), test.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An attempt for this test is already in progress");
         }

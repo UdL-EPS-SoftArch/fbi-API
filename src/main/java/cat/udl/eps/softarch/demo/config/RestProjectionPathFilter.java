@@ -35,6 +35,7 @@ public class RestProjectionPathFilter extends OncePerRequestFilter {
             case "/testAttempts/search/myHistory" -> "testHistory";
             case "/reports/search/findMine" -> "myReport";
             case "/reports/search/contentQueue" -> "contentReport";
+            case "/reports/search/platformQueue" -> "platformProblem";
             default -> null;
         };
         if (projection == null || !"GET".equals(request.getMethod())) {

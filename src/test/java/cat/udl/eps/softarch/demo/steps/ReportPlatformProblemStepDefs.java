@@ -42,6 +42,11 @@ public class ReportPlatformProblemStepDefs {
         submit(new JSONObject().put("reason", category).put("description", description));
     }
 
+    @When("I report a platform problem in category {string} on page {string} with description {string}")
+    public void reportProblemOnPage(String category, String page, String description) throws Exception {
+        submit(new JSONObject().put("reason", category).put("pageUrl", page).put("description", description));
+    }
+
     @When("I report a platform problem in category {string} on page {string} with a {string} screenshot of {int} KB")
     public void reportProblemWithScreenshot(String category, String page, String type, int kilobytes) throws Exception {
         submit(new JSONObject().put("reason", category).put("pageUrl", page).put("screenshot", screenshot(type, kilobytes)));

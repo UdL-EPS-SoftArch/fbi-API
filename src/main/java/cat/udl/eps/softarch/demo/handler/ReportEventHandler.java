@@ -1,7 +1,9 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
+import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Report;
+import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
@@ -11,13 +13,22 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
 
 @Component
 @RepositoryEventHandler
 public class ReportEventHandler {
+    /** Reasons for reporting a test or a question; platform reports keep their own (US-EST-33). */
+    static final List<String> CONTENT_REASONS = List.of("INCORRECT", "DUPLICATED", "INAPPROPRIATE", "OTHER");
+
+    /** Request attribute set by ReportTargetFilter when the new report names a test or a question. */
+    public static final String CONTENT_TARGET_REQUESTED = ReportEventHandler.class.getName() + ".contentTarget";
+
     final RateLimitService rateLimitService;
     private final AuditLogService audit;
     private final ReportRepository reports;
@@ -35,6 +46,45 @@ public class ReportEventHandler {
         rateLimitService.consume("reports", user.getUsername());
         report.setReporter(user);
         report.setStatus(Report.Status.PENDING);
+        if (report.getTest() != null || report.getQuestion() != null) {
+            checkContentReport(report, user);
+        } else if (contentTargetRequested()) {
+            // The named test or question is not visible to the reporter, so it is not published
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only published tests can be reported");
+        }
+    }
+
+    private static boolean contentTargetRequested() {
+        return RequestContextHolder.getRequestAttributes() != null && Boolean.TRUE.equals(
+                RequestContextHolder.getRequestAttributes().getAttribute(CONTENT_TARGET_REQUESTED,
+                        RequestAttributes.SCOPE_REQUEST));
+    }
+
+    /** Rules for a report about a test or one of its questions (US-EST-32). */
+    private void checkContentReport(Report report, User user) {
+        if (!CONTENT_REASONS.contains(report.getReason())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The reason must be one of " + String.join(", ", CONTENT_REASONS));
+        }
+        Question question = report.getQuestion();
+        if (question != null && report.getTest() == null) {
+            report.setTest(question.getTest());
+        }
+        Test test = report.getTest();
+        if (question != null && (question.getTest() == null || !question.getTest().getId().equals(test.getId()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The question does not belong to the reported test");
+        }
+        if (test.getStatus() != Test.Status.PUBLISHED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only published tests can be reported");
+        }
+        // Administrators author the official tests and may still report them
+        if (test.getTestType() == Test.TestType.CUSTOM && test.getAuthor() != null
+                && test.getAuthor().getId().equals(user.getId())) {
+            throw new AccessDeniedException("You cannot report your own test");
+        }
+        if (reports.existsOpenReportAboutTest(user, test)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This test is already reported");
+        }
     }
 
     @HandleBeforeSave

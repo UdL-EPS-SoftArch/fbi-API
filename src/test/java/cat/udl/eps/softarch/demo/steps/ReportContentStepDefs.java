@@ -99,6 +99,17 @@ public class ReportContentStepDefs {
         assertEquals(reason, report.path("reason").asString());
     }
 
+    /** Titles of the tests this scenario created for the author, for other report steps (US-ADM-20). */
+    java.util.Set<String> testTitlesBy(String author) {
+        java.util.Set<String> titles = new java.util.HashSet<>();
+        tests.forEach((title, test) -> {
+            if (test.getAuthor() != null && author.equals(test.getAuthor().getUsername())) {
+                titles.add(title);
+            }
+        });
+        return titles;
+    }
+
     /** The report created last about the test, for other report steps (US-EST-43). */
     Long lastReportAbout(String title) {
         Long id = lastReportByTest.get(title);

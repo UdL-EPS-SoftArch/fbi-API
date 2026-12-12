@@ -56,6 +56,11 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
            "AND r.status IN ('PENDING', 'IN_REVIEW')")
     boolean existsOpenReportAboutTest(@Param("reporter") User reporter, @Param("test") Test test);
 
+    /** The authenticated user's own reports, newest first (US-EST-43); served with the myReport projection. */
+    @Query("SELECT r FROM Report r WHERE r.reporter.username = ?#{authentication.name} " +
+           "ORDER BY r.createdAt DESC, r.id DESC")
+    Page<Report> findMine(Pageable pageable);
+
     @Query("SELECT r FROM Report r WHERE r.status = :status AND (" + OWNERSHIP_CLAUSE + ")")
     Page<Report> findByStatus(@Param("status") Report.Status status, Pageable pageable);
 

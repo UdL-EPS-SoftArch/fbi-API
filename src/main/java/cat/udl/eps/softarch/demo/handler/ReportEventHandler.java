@@ -1,10 +1,12 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
+import cat.udl.eps.softarch.demo.domain.Notification;
 import cat.udl.eps.softarch.demo.domain.Question;
 import cat.udl.eps.softarch.demo.domain.Report;
 import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.NotificationRepository;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.ProfileAvatar;
@@ -36,11 +38,14 @@ public class ReportEventHandler {
     final RateLimitService rateLimitService;
     private final AuditLogService audit;
     private final ReportRepository reports;
+    private final NotificationRepository notifications;
 
-    public ReportEventHandler(RateLimitService rateLimitService, AuditLogService audit, ReportRepository reports) {
+    public ReportEventHandler(RateLimitService rateLimitService, AuditLogService audit, ReportRepository reports,
+                              NotificationRepository notifications) {
         this.rateLimitService = rateLimitService;
         this.audit = audit;
         this.reports = reports;
+        this.notifications = notifications;
     }
 
     @HandleBeforeCreate
@@ -124,7 +129,23 @@ public class ReportEventHandler {
             report.setResolvedAt(Instant.now());
             audit.record(user, Action.REPORT_CLOSED, report,
                     report.getStatus() == Report.Status.RESOLVED ? "Report resolved" : "Report dismissed");
+            notifyReporter(report);
         }
+    }
+
+    /** Tells the reporter the outcome (US-EST-43); only the reporter is notified, never the test author. */
+    private void notifyReporter(Report report) {
+        if (report.getReporter() == null) {
+            return;
+        }
+        String outcome = report.getStatus() == Report.Status.RESOLVED ? "resolved" : "dismissed";
+        Notification notification = new Notification();
+        notification.setRecipient(report.getReporter());
+        notification.setMessage(report.getTest() == null
+                ? "Your platform problem report was " + outcome
+                : "Your report about \"" + report.getTest().getTitle() + "\" was " + outcome);
+        notification.setTargetUrl("/my-reports");
+        notifications.save(notification);
     }
 
     private boolean isClosed(Report.Status status) {

@@ -99,6 +99,13 @@ public class ReportContentStepDefs {
         assertEquals(reason, report.path("reason").asString());
     }
 
+    /** The report created last about the test, for other report steps (US-EST-43). */
+    Long lastReportAbout(String title) {
+        Long id = lastReportByTest.get(title);
+        assertNotNull(id, "No report was created about " + title);
+        return id;
+    }
+
     @When("I list my reports")
     public void listMyReports() throws Exception {
         User me = userRepository.findByUsername(AuthenticationStepDefs.currentUsername).orElseThrow();

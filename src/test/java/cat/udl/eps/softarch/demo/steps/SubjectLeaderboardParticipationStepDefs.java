@@ -60,6 +60,7 @@ public class SubjectLeaderboardParticipationStepDefs {
     private final Map<String, User> students = new HashMap<>();
     private final Map<String, PublishedTest> publishedTests = new HashMap<>();
     private final Map<String, Attempt> submittedAttempts = new HashMap<>();
+    private final Map<String, Attempt> pendingAttempts = new HashMap<>();
     private final List<Long> attemptIds = new ArrayList<>();
     private final List<Long> testIds = new ArrayList<>();
     private final List<Long> questionIds = new ArrayList<>();
@@ -177,6 +178,34 @@ public class SubjectLeaderboardParticipationStepDefs {
 
     void submitWithOptions(String student, String testName, List<AnswerOption> selectedOptions, String alias)
             throws Exception {
+        Attempt attempt = answerWithOptions(student, testName, selectedOptions);
+        submit(attempt);
+        submittedAttempts.put(alias, attempt);
+    }
+
+    // US-ADM-30: an attempt answered now and submitted later, for example after its test is withdrawn
+    @Given("{string} answers questions {string} of {string} without submitting as {string}")
+    public void answerWithoutSubmitting(String student, String answeredQuestions, String testName, String alias)
+            throws Exception {
+        PublishedTest published = publishedTests.get(testName);
+        List<AnswerOption> selectedOptions = new ArrayList<>();
+        for (String number : answeredQuestions.split(",")) {
+            selectedOptions.add(published.correctOptions().get(Integer.parseInt(number.strip()) - 1));
+        }
+        pendingAttempts.put(alias, answerWithOptions(student, testName, selectedOptions));
+    }
+
+    @When("{string} submits the pending attempt {string}")
+    public void submitPendingAttempt(String student, String alias) throws Exception {
+        Attempt attempt = pendingAttempts.remove(alias);
+        assertEquals(students.get(student).getId(), attempt.student().getId(), "The attempt belongs to " + student);
+        authentication.iLoginAsWithPassword(attempt.student().getUsername(), PASSWORD);
+        submit(attempt);
+        submittedAttempts.put(alias, attempt);
+    }
+
+    private Attempt answerWithOptions(String student, String testName, List<AnswerOption> selectedOptions)
+            throws Exception {
         User participant = student.equals("admin") ? users.findByUsername("admin").orElseThrow() : students.get(student);
         PublishedTest published = publishedTests.get(testName);
         Attempt attempt = startAttempt(participant, published.test());
@@ -187,10 +216,13 @@ public class SubjectLeaderboardParticipationStepDefs {
                     "selectedOption", option.getUri()))
                     .andExpect(status().isCreated());
         }
+        return attempt;
+    }
+
+    private void submit(Attempt attempt) throws Exception {
         sendJson(patch(attempt.uri()), Map.of("status", "SUBMITTED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUBMITTED"));
-        submittedAttempts.put(alias, attempt);
     }
 
     URI startParticipationAttempt(String student, String test) throws Exception {
@@ -288,7 +320,7 @@ public class SubjectLeaderboardParticipationStepDefs {
         return publishedTests.get(test).correctOptions().get(number - 1).getQuestion();
     }
 
-    @After("@US-EST-05 or @US-EST-06 or @US-EST-26 or @US-EST-49 or @US-ADM-10 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27")
+    @After("@US-EST-05 or @US-EST-06 or @US-EST-26 or @US-EST-49 or @US-ADM-10 or @US-ADM-17 or @US-ADM-18 or @US-ADM-27 or @US-ADM-30")
     public void cleanup() {
         for (Long attemptId : attemptIds) {
             jdbc.update("DELETE FROM answer_attempt WHERE attempt_id = ?", attemptId);

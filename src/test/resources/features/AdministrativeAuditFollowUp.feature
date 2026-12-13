@@ -109,7 +109,7 @@ Feature: Audit additional administrative operations
     And the audit target is test "Audit withdrawal guard test" already in status "PUBLISHED"
     When I send audit operation "PATCH" to "{target}" with body '{"status":"DRAFT"}'
     Then The response code is 409
-    When I send audit operation "PATCH" to "{target}" with body '{"status":"WITHDRAWN"}'
+    When I send audit operation "PATCH" to "{target}?confirmed=true" with body '{"status":"WITHDRAWN"}'
     Then The response code is 200
     When I read the audit log
     Then the audit log records "TEST_WITHDRAWN" by "admin" for that target

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import tools.jackson.databind.annotation.JsonSerialize;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import org.hibernate.validator.constraints.Length;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
@@ -59,6 +60,7 @@ public class User extends UriEntity<Long> implements UserDetails {
 	private String email;
 
 	@JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+	@ToString.Exclude
 	@NotBlank
 	@Length(min = 8, max = 256)
 	private String password;
@@ -71,6 +73,24 @@ public class User extends UriEntity<Long> implements UserDetails {
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
 	@JsonSerialize(using = PrivateProfileFieldSerializer.class)
 	private boolean emailVerified = true;
+
+	// Accounts deleted by their owner (US-EST-48) keep their row, anonymized, so that attempts,
+	// rankings and reports stay consistent; they cannot log in and are shown as "Deleted user".
+	public static final String DELETED_USER_NAME = "Deleted user";
+
+	@JsonIgnore
+	private Instant deletedAt;
+
+	@JsonIgnore
+	public boolean isDeleted() {
+		return deletedAt != null;
+	}
+
+	/** Public name shown next to results and authored content. */
+	@JsonIgnore
+	public String getDisplayName() {
+		return isDeleted() ? DELETED_USER_NAME : username;
+	}
 
 	// Suspended accounts cannot log in (US-AUT-02). Managed by administrators (US-ADM-33).
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
@@ -166,7 +186,7 @@ public class User extends UriEntity<Long> implements UserDetails {
 	@Override
 	@JsonSerialize(using = ProfileVisibilitySerializer.class)
 	public boolean isAccountNonExpired() {
-		return true;
+		return deletedAt == null;
 	}
 
 	@Override

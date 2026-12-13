@@ -21,10 +21,10 @@ Feature: Restrict administrative access
       | replace a leaderboard entry             | leaderboard entry                | PUT    | {item}                  | 200     | {"leaderboardType":"SUBJECT","score":20,"rank":1} |
       | delete a leaderboard entry              | leaderboard entry                | DELETE | {item}                  | 204     | |
       | send a notification                     | none                             | POST   | /notifications          | 201     | {"recipient":"{student}","message":"US-ADM-02 administrative notification"} |
-      | resolve a report                        | student's report                 | PATCH  | {item}                  | 200     | {"status":"RESOLVED"} |
-      | replace and resolve a report            | student's report                 | PUT    | {item}                  | 200     | {"reporter":"{student}","reason":"US-ADM-02 pending report","status":"RESOLVED"} |
+      | dismiss a report                        | student's report                 | PATCH  | {item}                  | 200     | {"status":"DISMISSED","resolutionComment":"US-ADM-02 dismissed"} |
+      | replace and dismiss a report            | student's report                 | PUT    | {item}                  | 200     | {"reporter":"{student}","reason":"US-ADM-02 pending report","status":"DISMISSED","resolutionComment":"US-ADM-02 dismissed"} |
       | delete a report                         | student's report                 | DELETE | {item}                  | 204     | |
-      | resolve another user's report           | another user's report            | PATCH  | {item}                  | 200     | {"status":"RESOLVED"} |
+      | dismiss another user's report           | another user's report            | PATCH  | {item}                  | 200     | {"status":"DISMISSED","resolutionComment":"US-ADM-02 dismissed"} |
       | remove an awarded badge                 | student's awarded badge          | DELETE | {item}                  | 204     | |
       | create an official draft                | subject                          | POST   | /tests                  | 201     | {"title":"US-ADM-02 new official draft","subject":"{item}","testType":"OFFICIAL","year":2025} |
       | edit a private official draft           | official draft                   | PATCH  | {item}                  | 200     | {"title":"US-ADM-02 edited official draft"} |

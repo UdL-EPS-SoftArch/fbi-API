@@ -9,7 +9,7 @@ import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.ReportRepository;
 import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
-import cat.udl.eps.softarch.demo.service.AuditLogService;
+import cat.udl.eps.softarch.demo.service.OfficialTestEditService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 import java.util.Objects;
 import org.springframework.data.rest.core.annotation.*;
@@ -29,12 +29,12 @@ public class QuestionEventHandler {
     final AnswerAttemptRepository answers;
     final ReportRepository reports;
     final JdbcTemplate jdbc;
-    private final AuditLogService audit;
+    private final OfficialTestEditService officialEdits;
 
     public QuestionEventHandler(QuestionRepository questionRepository, TestContentService testContentService,
                                 TestRepository testRepository, AnswerOptionRepository answerOptions,
                                 AnswerAttemptRepository answers, ReportRepository reports,
-                                JdbcTemplate jdbc, AuditLogService audit) {
+                                JdbcTemplate jdbc, OfficialTestEditService officialEdits) {
         this.jdbc = jdbc;
         this.questionRepository = questionRepository;
         this.testContentService = testContentService;
@@ -42,7 +42,7 @@ public class QuestionEventHandler {
         this.answerOptions = answerOptions;
         this.answers = answers;
         this.reports = reports;
-        this.audit = audit;
+        this.officialEdits = officialEdits;
     }
 
     @HandleBeforeCreate
@@ -81,19 +81,20 @@ public class QuestionEventHandler {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The test of a question cannot be changed");
         }
         checkTargetTest(question, user);
-        lockTest(question);
+        Test test = lockTest(question);
         if (!Objects.equals(stored.getQuestionText(), question.getQuestionText())
                 || stored.getQuestionType() != question.getQuestionType()
                 || !Objects.equals(stored.getScore(), question.getScore())) {
+            officialEdits.preserveLegacyReviewText(test);
             testRepository.clearValidation(stored.getTestId());
-            audit.recordOfficialTestEdit(user, question.getTest(), "Question updated");
+            question.setOfficialEdit(officialEdits.recordEdit(user, test, "Question updated"));
         }
     }
 
     @HandleBeforeDelete
     public void handleQuestionPreDelete(Question question) {
         checkTargetTest(question, CurrentUser.get());
-        lockTest(question);
+        officialEdits.preserveLegacyReviewText(lockTest(question));
         testRepository.clearValidation(question.getTest().getId());
         reports.setTestForQuestion(question.getId(), question.getTest());
         reports.detachQuestion(question.getId());
@@ -106,15 +107,15 @@ public class QuestionEventHandler {
         answerOptions.deleteForQuestion(question.getId());
     }
 
-    private void lockTest(Question question) {
-        testRepository.lockForContentChange(question.getTest().getId()).orElseThrow();
+    private Test lockTest(Question question) {
+        return testRepository.lockForContentChange(question.getTest().getId()).orElseThrow();
     }
 
     // TEST.max_score is derived from the question scores (2.4.3)
     @HandleAfterCreate
     public void handleQuestionPostCreate(Question question) {
         recalculateMaxScore(question);
-        audit.recordOfficialTestEdit(CurrentUser.get(), question.getTest(), "Question added");
+        question.setOfficialEdit(officialEdits.recordEdit(CurrentUser.get(), question.getTest(), "Question added"));
     }
 
     @HandleAfterSave
@@ -125,7 +126,7 @@ public class QuestionEventHandler {
     @HandleAfterDelete
     public void handleQuestionPostDelete(Question question) {
         recalculateMaxScore(question);
-        audit.recordOfficialTestEdit(CurrentUser.get(), question.getTest(), "Question deleted");
+        officialEdits.recordEdit(CurrentUser.get(), question.getTest(), "Question deleted");
     }
 
     private void recalculateMaxScore(Question question) {

@@ -14,6 +14,9 @@ public class LeaderboardPrivacy {
     }
 
     public String displayName(User user) {
+        if (user.isDeleted()) {
+            return User.DELETED_USER_NAME;
+        }
         return anonymousForViewer(user) ? "Anonymous student" : user.getUsername();
     }
 }

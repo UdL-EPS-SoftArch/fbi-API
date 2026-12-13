@@ -21,7 +21,7 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
 
   // Administrators can still look up suspended accounts for moderation.
   String DISCOVERABLE_CLAUSE =
-      "(u.role <> 'ADMIN' AND u.suspended = false) " +
+      "(u.role <> 'ADMIN' AND u.suspended = false AND u.deletedAt IS NULL) " +
       "OR u.username = ?#{authentication.name} " +
       "OR ?#{hasRole('ADMIN')} = true";
 
@@ -43,6 +43,27 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
   @RestResource(exported = false)
   Optional<User> findByIdForUpdate(@Param("id") Long id);
 
+  // Locked together so that two administrators cannot both delete themselves as the last one (US-EST-48)
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM User u WHERE u.role = 'ADMIN' AND u.deletedAt IS NULL")
+  @RestResource(exported = false)
+  List<User> findActiveAdministratorsForUpdate();
+
+  // Accounts are deleted with password confirmation through /account-deletions (US-EST-48),
+  // which anonymizes them instead of removing the rows that results and reports point to
+  @Override
+  @RestResource(exported = false)
+  void deleteById(Long id);
+
+  @Override
+  @RestResource(exported = false)
+  void delete(User entity);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM User u WHERE u.id = :id AND u.role = 'STUDENT'")
+  @RestResource(exported = false)
+  Optional<User> findStudentForBadgeEvaluation(@Param("id") Long id);
+
   // Used for authentication (BasicUserDetailsService): must not be filtered
   @RestResource(exported = false)
   Optional<User> findByUsername(@Param("username") String username);
@@ -59,7 +80,7 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
           CASE WHEN COALESCE(u.profilePublic, true) = true AND u.showFullName = true THEN u.fullName ELSE null END,
           CASE WHEN COALESCE(u.profilePublic, true) = true AND u.showEmail = true THEN u.email ELSE null END)
       FROM User u
-      WHERE u.username = :username AND u.role = 'STUDENT' AND u.suspended = false
+      WHERE u.username = :username AND u.role = 'STUDENT' AND u.suspended = false AND u.deletedAt IS NULL
       """)
   Optional<PublicProfile> findPublicProfile(@Param("username") String username);
 

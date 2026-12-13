@@ -33,6 +33,7 @@ import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
 import cat.udl.eps.softarch.demo.service.ModerationNotificationService;
+import cat.udl.eps.softarch.demo.service.OfficialTestEditService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 
 @Component
@@ -50,13 +51,16 @@ public class TestEventHandler {
     final HttpServletRequest request; // proxy of the current request
     private final AuditLogService audit;
     private final ModerationNotificationService moderationNotifications;
+    private final OfficialTestEditService officialEdits;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
                             TestContentService testContentService, Validator validator,
                             TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
                             QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
                             QuestionReorderRepository questionReorderRepository, HttpServletRequest request,
-                            AuditLogService audit, ModerationNotificationService moderationNotifications) {
+                            AuditLogService audit, ModerationNotificationService moderationNotifications,
+                            OfficialTestEditService officialEdits) {
+
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
@@ -69,6 +73,7 @@ public class TestEventHandler {
         this.request = request;
         this.audit = audit;
         this.moderationNotifications = moderationNotifications;
+        this.officialEdits = officialEdits;
     }
 
     @HandleBeforeCreate
@@ -148,13 +153,14 @@ public class TestEventHandler {
             SensitiveActionConfirmation.require(request);
         }
         defaultToPublic(test, stored);
-        // Validated when the test becomes published (first publication or republication), with the
-        // whole checklist; an already published test only has to keep its visibility rule
+        // Enforce the full checklist on publication, and report a checklist if a metadata edit
+        // leaves a published custom test without its required title or subject.
         if (test.getStatus() == Test.Status.PUBLISHED) {
             if (stored.getStatus() != Test.Status.PUBLISHED) {
                 testContentService.checkPublishable(test);
                 validatePublishedTest(test);
             } else {
+                testContentService.checkPublishedCustomDetails(test);
                 validatePublishedTest(test);
                 testContentService.checkVisibility(test);
             }
@@ -168,7 +174,11 @@ public class TestEventHandler {
         setPublishedAt(test);
         auditTransition(user, test, stored.getStatus());
         if (officialChange && (contentChanged || !Objects.equals(stored.getIsPublic(), test.getIsPublic()))) {
-            audit.record(user, Action.TEST_UPDATED, test, "Official test details updated");
+            if (test.getTestType() == Test.TestType.OFFICIAL) {
+                test.setOfficialEdit(officialEdits.recordEdit(user, test, "Official test details updated"));
+            } else {
+                audit.record(user, Action.TEST_UPDATED, test, "Official test details updated");
+            }
         }
     }
 

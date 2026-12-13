@@ -184,7 +184,7 @@ public class ViewBadgeProgressStepDefs {
         return "$._embedded.badges[?(@.name == '%s')]".formatted(name);
     }
 
-    @After("@US-EST-28")
+    @After(value = "@US-EST-28 or @US-EST-49", order = 0)
     public void removeFixtures() {
         attempts.deleteAllById(attemptIds);
         userBadges.deleteAllById(userBadgeIds);

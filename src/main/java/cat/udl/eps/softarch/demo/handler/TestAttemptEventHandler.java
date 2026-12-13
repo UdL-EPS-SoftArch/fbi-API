@@ -4,14 +4,11 @@ import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.config.QuestionTransactionFilter;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
-import cat.udl.eps.softarch.demo.service.BadgeService;
-import cat.udl.eps.softarch.demo.service.LeaderboardService;
 import cat.udl.eps.softarch.demo.service.TestAttemptService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
@@ -27,22 +24,14 @@ public class TestAttemptEventHandler {
     final TestAttemptRepository testAttemptRepository;
     final QuestionRepository questions;
     final TestRepository tests;
-    final AnswerOptionRepository options;
     final TestAttemptService testAttemptService;
-    final LeaderboardService leaderboardService;
-    final BadgeService badgeService;
 
     public TestAttemptEventHandler(QuestionRepository questions, TestRepository tests, TestAttemptRepository testAttemptRepository,
-                                   TestAttemptService testAttemptService, AnswerOptionRepository options,
-                                   LeaderboardService leaderboardService,
-                                   BadgeService badgeService) {
+                                   TestAttemptService testAttemptService) {
         this.questions = questions;
-        this.options = options;
         this.tests = tests;
         this.testAttemptRepository = testAttemptRepository;
         this.testAttemptService = testAttemptService;
-        this.leaderboardService = leaderboardService;
-        this.badgeService = badgeService;
     }
 
     @HandleBeforeCreate
@@ -61,9 +50,15 @@ public class TestAttemptEventHandler {
         if (test == null) {
             return; // Rejected by @NotNull validation
         }
-        tests.lockForContentChange(test.getId()).orElseThrow();
+        Test lockedTest = tests.lockForContentChange(test.getId()).orElseThrow();
         TestRepository.TestSnapshot storedTest = tests.findSnapshotById(test.getId()).orElseThrow();
         checkAvailable(storedTest, user, admin);
+        attempt.setTestVersion(lockedTest.getTestVersion());
+        if (!admin && testAttemptRepository.hasOpenRegularAttempt(user.getId(), test.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An attempt for this test is already in progress");
+        }
+        attempt.setOfficialRetake(!admin && storedTest.getTestType() == Test.TestType.OFFICIAL
+                && testAttemptRepository.hasOfficialSubmission(user.getId(), test.getId(), null));
         var testQuestions = questions.listByTestId(test.getId());
         testAttemptService.recordSnapshot(attempt, testQuestions);
         attempt.setQuestionIds(new java.util.ArrayList<>(testQuestions.stream().map(q -> q.getId()).toList()));
@@ -124,10 +119,7 @@ public class TestAttemptEventHandler {
                 || attempt.getStatus() != TestAttempt.Status.SUBMITTED) {
             return;
         }
-        if (Boolean.TRUE.equals(attempt.getCountsForLeaderboard())) {
-            leaderboardService.recalculateAll();
-        }
-        badgeService.evaluate(attempt.getUser());
+        testAttemptService.updateSubmissionAwards(attempt);
     }
 
     @HandleBeforeLinkSave

@@ -81,7 +81,7 @@ public class WebSecurityConfig {
                 "/tests", "/tests/*", "/tests/search/findByAuthor", "/tests/search/findBySubject", "/tests/search/findByTitleContaining",
                 "/tests/search/findPublicPublishedBySubject", "/tests/search/featured", // RestProjectionPathFilter maps /featuredTests here
                 "/tests/search/catalog", "/tests/search/catalogByPopularity", // Catalog search (US-COM-04)
-                "/badges", "/badges/*", "/badges/search/findByName", "/badges/search/findByIsActive",
+                "/badges", "/badges/*", "/badges/search/findByName", "/badges/search/findByIsActive", "/badge-requirement-types",
                 "/leaderboardPeriods", "/leaderboardPeriods/*", "/leaderboards", "/leaderboards/*", "/leaderboards/search/findByLeaderboardTypeOrderByRankAsc", "/leaderboards/search/findBySubjectOrderByRankAsc", "/leaderboards/search/findByUser",
                 "/leaderboards/search/globalSummary", // RestProjectionPathFilter maps /leaderboardSummary here
                 "/users/*", "/users/search/findByUsernameContaining", "/users/search/publicProfile"
@@ -109,7 +109,8 @@ public class WebSecurityConfig {
                 requests(paths, HttpMethod.POST, "/test-validations", "/subjects", "/badges", "/leaderboards",
                         "/notifications", "/administrator-role-changes", "/account-suspension-changes",
                         "/leaderboard-period-closures", "/leaderboard-corrections",
-                        "/leaderboard-correction-applications", "/leaderboard-correction-cancellations"),
+                        "/leaderboard-correction-applications", "/leaderboard-correction-cancellations",
+                        "/featured-test-selections"),
                 requests(paths, HttpMethod.PUT, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.PATCH, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*"),
                 requests(paths, HttpMethod.DELETE, "/subjects/*", "/badges/*", "/leaderboards/*", "/reports/*",
@@ -118,6 +119,9 @@ public class WebSecurityConfig {
                 officialResource(officialQuestion, writeRequests(paths, "/questions/{id}")),
                 officialResource(officialOption, writeRequests(paths, "/answerOptions/{id}")),
                 officialResource(officialTest, readRequests(paths, "/tests/{id}/publicationCheck")),
+                new OrRequestMatcher(readRequests(paths, "/tests/search/adminBySubject")),
+                new OrRequestMatcher(readRequests(paths, "/reports/search/contentQueue")), // US-ADM-20
+                new OrRequestMatcher(readRequests(paths, "/reports/search/platformQueue")), // US-ADM-29
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/generalStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/subjectStatistics")),
                 new OrRequestMatcher(readRequests(paths, "/testAttempts/search/testStatistics")),
@@ -129,13 +133,17 @@ public class WebSecurityConfig {
         http.addFilterBefore(new OfficialContentAuthorizationFilter(sharedOperations), AuthorizationFilter.class)
             .addFilterAfter(new QuestionTransactionFilter(transactionManager, attempts, tests, periods), AuthorizationFilter.class)
             .addFilterAfter(new UserProfileWriteFilter(), AuthorizationFilter.class)
+            .addFilterAfter(new ReportTargetFilter(), AuthorizationFilter.class)
             .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()
                 .requestMatchers("/password-changes/**").denyAll()
+                .requestMatchers(HttpMethod.POST, "/account-deletions").authenticated()
+                .requestMatchers("/account-deletions/**").denyAll()
                 .requestMatchers(administrativeRoutes).hasRole("ADMIN")
                 .requestMatchers("/test-validations", "/test-validations/**").denyAll()
                 .requestMatchers("/administrator-role-changes", "/administrator-role-changes/**").denyAll()
+                .requestMatchers("/featured-test-selections", "/featured-test-selections/**").denyAll()
                 .requestMatchers("/account-suspension-changes", "/account-suspension-changes/**").denyAll()
                 .requestMatchers("/leaderboard-period-closures", "/leaderboard-period-closures/**").denyAll()
                 .requestMatchers("/leaderboard-corrections", "/leaderboard-corrections/**",
@@ -149,6 +157,9 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/users").authenticated()
                 .requestMatchers(HttpMethod.POST, "/users").anonymous()
                 .requestMatchers(HttpMethod.POST, "/users/*").denyAll()
+                // US-EST-36: the score breakdown is private, even for administrators
+                .requestMatchers(readRequests(paths, "/users/{id}/scoreBreakdown"))
+                    .access(resourceAccess(WebSecurityConfig::itemId, foreignUser, false))
                 .requestMatchers(HttpMethod.GET, "/featuredTests", "/leaderboardSummary").permitAll()
                 .requestMatchers(HttpMethod.GET, "/subjects/*", "/tests/*", "/badges/*", "/leaderboards/*").permitAll() // Public area for visitors
                 .requestMatchers(HttpMethod.GET, publicReads).permitAll()
@@ -168,11 +179,6 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/*/*/*/**").denyAll()
                 .requestMatchers(HttpMethod.PATCH, "/*/*/*/**").denyAll()
                 .requestMatchers(HttpMethod.DELETE, "/*/*/*/**").denyAll()
-                .requestMatchers(HttpMethod.GET, "/*/*").authenticated()
-                .requestMatchers(HttpMethod.POST, "/*/*").authenticated()
-                .requestMatchers(HttpMethod.PUT, "/*/*").authenticated()
-                .requestMatchers(HttpMethod.PATCH, "/*/*").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/*/*").authenticated()
                 .anyRequest().authenticated())
             .csrf((csrf) -> csrf.disable())
             .sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

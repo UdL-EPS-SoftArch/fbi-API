@@ -2,7 +2,6 @@ package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.AuditEntry;
 import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
-import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.UriEntity;
 import cat.udl.eps.softarch.demo.domain.User;
 import jakarta.persistence.EntityManager;
@@ -24,13 +23,6 @@ public class AuditLogService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(User actor, Action action, UriEntity<Long> target, String reason) {
         append(actor.getUsername(), action, target.getUri(), reason);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void recordOfficialTestEdit(User actor, Test test, String reason) {
-        if (test.getTestType() == Test.TestType.OFFICIAL) {
-            record(actor, Action.TEST_UPDATED, test, reason);
-        }
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

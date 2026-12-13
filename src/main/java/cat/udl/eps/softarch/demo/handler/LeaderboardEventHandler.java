@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.handler;
 import cat.udl.eps.softarch.demo.domain.Leaderboard;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.LeaderboardRepository;
+import cat.udl.eps.softarch.demo.service.BadgeService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -11,15 +12,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
 
 // Leaderboard entries are derived data, normally recalculated by the server, not edited by hand
 @Component
 @RepositoryEventHandler
 public class LeaderboardEventHandler {
     final LeaderboardRepository leaderboardRepository;
+    private final BadgeService badges;
 
-    public LeaderboardEventHandler(LeaderboardRepository leaderboardRepository) {
+    public LeaderboardEventHandler(LeaderboardRepository leaderboardRepository, BadgeService badges) {
         this.leaderboardRepository = leaderboardRepository;
+        this.badges = badges;
     }
 
     @HandleBeforeCreate
@@ -40,6 +44,13 @@ public class LeaderboardEventHandler {
     public void handleLeaderboardPreDelete(Leaderboard leaderboard) {
         checkAdmin();
         checkActiveEntry(leaderboard);
+    }
+
+    @HandleAfterCreate
+    @HandleAfterSave
+    @HandleAfterDelete
+    public void evaluateBadgesAfterRankingChange(Leaderboard leaderboard) {
+        badges.evaluate(List.of(leaderboard.getUser().getId()));
     }
 
     private void checkActiveEntry(Leaderboard leaderboard) {

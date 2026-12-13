@@ -4,8 +4,12 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import cat.udl.eps.softarch.demo.domain.Leaderboard;
 import cat.udl.eps.softarch.demo.domain.Subject;
@@ -26,14 +30,20 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.hateoas.MediaTypes;
 import org.springframework.hateoas.UriTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 
 public class HomePageStepDefs {
+    private static final String FEATURED_TEST_SELECTION_PATH = "/featured-test-selections";
+
     private final StepDefs steps;
     private final SubjectRepository subjects;
     private final TestRepository tests;
@@ -46,6 +56,7 @@ public class HomePageStepDefs {
     private final List<Long> attemptIds = new ArrayList<>();
     private final List<Long> userIds = new ArrayList<>();
     private final List<Long> leaderboardIds = new ArrayList<>();
+    private boolean featuredSelectionNeedsCleanup;
 
     public HomePageStepDefs(StepDefs steps, SubjectRepository subjects, TestRepository tests,
                             TestAttemptRepository attempts, UserRepository users,
@@ -58,11 +69,14 @@ public class HomePageStepDefs {
         this.leaderboards = leaderboards;
     }
 
-    @After("@US-COM-02")
-    public void removeHomeFixtures() {
+    @After("@US-COM-02 or @US-ADM-36")
+    public void removeHomeFixtures() throws Exception {
+        if (featuredSelectionNeedsCleanup) {
+            saveFeaturedSelection(List.of(), httpBasic("admin", "password")).andExpect(status().isCreated());
+        }
         leaderboards.deleteAllById(leaderboardIds);
         attempts.deleteAllById(attemptIds);
-        tests.deleteAll(scenarioTests.values());
+        tests.deleteAllById(scenarioTests.values().stream().map(Test::getId).toList());
         users.deleteAllById(userIds);
         subjects.deleteAll(scenarioSubjects.values());
     }
@@ -118,6 +132,36 @@ public class HomePageStepDefs {
             entry.setCalculatedAt(Instant.now());
             leaderboardIds.add(leaderboards.save(entry).getId());
         }
+    }
+
+    @When("I save the featured selection {string}")
+    public void selectFeaturedTests(String titles) throws Exception {
+        List<Long> testIds = titles.isEmpty()
+                ? List.of()
+                : Arrays.stream(titles.split(", ")).map(scenarioTests::get).map(Test::getId).toList();
+        steps.result = saveFeaturedSelection(testIds, AuthenticationStepDefs.authenticate());
+        if (steps.result.andReturn().getResponse().getStatus() == 201) {
+            featuredSelectionNeedsCleanup = !testIds.isEmpty();
+        }
+    }
+
+    private ResultActions saveFeaturedSelection(List<Long> testIds, RequestPostProcessor authentication)
+            throws Exception {
+        return steps.mockMvc.perform(post(FEATURED_TEST_SELECTION_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaTypes.HAL_JSON)
+                .content(steps.mapper.writeValueAsString(Map.of("testIds", testIds)))
+                .with(authentication));
+    }
+
+    @When("I confirm the change to home test {string} with {string}")
+    public void updateHomeTest(String title, String body) throws Exception {
+        steps.result = steps.mockMvc.perform(patch(scenarioTests.get(title).getUri())
+                .param("confirmed", "true")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaTypes.HAL_JSON)
+                .content(body)
+                .with(AuthenticationStepDefs.authenticate()));
     }
 
     @When("I request the home resource {string}")

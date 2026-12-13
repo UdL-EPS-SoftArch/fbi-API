@@ -43,6 +43,7 @@ Feature: Close leaderboard periods
       | test    | subject | type     | question scores |
       | Exam A  | Maths   | OFFICIAL | 2, 3            |
       | Exam B  | History | OFFICIAL | 4, 6            |
+      | Exam C  | History | OFFICIAL | 6               |
     And "rival" submits "Exam A" with correct answers to questions "2" as "old rival result"
     And "student" submits "Exam B" with correct answers to questions "1" as "old history result"
     And I'm not logged in
@@ -57,7 +58,7 @@ Feature: Close leaderboard periods
     Given I login as "admin" with password "password"
     When I confirm closure of the remembered leaderboard period
     Then The response code is 201
-    When "student" submits "Exam B" with correct answers to questions "2" as "new history result"
+    When "student" submits "Exam C" with correct answers to questions "1" as "new history result"
     And I read the current rankings for period closure
     Then the rankings for period closure contain
       | leaderboard | student | rank | score |
@@ -65,13 +66,13 @@ Feature: Close leaderboard periods
       | History     | student | 1    | 6     |
     When I read the closed rankings for period closure
     Then the rankings match those saved before closure
-    When the administrator changes participation test "Exam B" to "WITHDRAWN"
+    When the administrator changes participation test "Exam C" to "WITHDRAWN"
     Then The response code is 200
     When I read the current rankings for period closure
     Then all rankings for period closure are empty
     When I read the closed rankings for period closure
     Then the rankings match those saved before closure
-    When the administrator changes participation test "Exam B" to "PUBLISHED"
+    When the administrator changes participation test "Exam C" to "PUBLISHED"
     Then The response code is 200
     When I read the current rankings for period closure
     Then the rankings for period closure contain

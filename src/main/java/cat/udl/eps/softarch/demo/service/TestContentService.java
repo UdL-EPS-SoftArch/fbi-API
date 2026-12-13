@@ -56,6 +56,18 @@ public class TestContentService {
         }
     }
 
+    /** Reports missing required details using the same checklist as publication. */
+    public void checkPublishedCustomDetails(Test test) {
+        if (test.getTestType() == Test.TestType.CUSTOM
+                && (!hasTitle(test) || test.getSubject() == null)) {
+            checkPublishable(test);
+        }
+    }
+
+    private boolean hasTitle(Test test) {
+        return StringUtils.hasText(test.getTitle());
+    }
+
     /** Publication checklist shared by the editor and publication. */
     public PublicationCheck evaluate(Test test) {
         List<Question> questions = test.getId() == null
@@ -68,7 +80,7 @@ public class TestContentService {
         }
 
         List<PublicationCheck.Requirement> requirements = new ArrayList<>();
-        boolean hasTitle = StringUtils.hasText(test.getTitle());
+        boolean hasTitle = hasTitle(test);
         requirements.add(new PublicationCheck.Requirement(PublicationCheck.TITLE_REQUIRED, hasTitle,
                 hasTitle ? "The test has a title" : "The test needs a title",
                 testField(test, "title")));

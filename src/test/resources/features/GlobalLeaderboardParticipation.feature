@@ -85,10 +85,11 @@ Feature: Official results contribute to the global leaderboard
     And the current global ranking for participation contains
       | student | rank | score |
       | student | 1    | 4     |
-    When "student" submits "Exam A" with correct answers to questions "2" as "new maths result"
-    Then the current global ranking for participation contains
+    When "student" submits "Exam A" with correct answers to questions "2" as "maths retake"
+    Then the participation attempt "maths retake" is submitted with score 3
+    And the current global ranking for participation contains
       | student | rank | score |
-      | student | 1    | 7     |
+      | student | 1    | 4     |
     And the closed global ranking for participation contains
       | student | rank | score |
       | rival   | 1    | 3     |

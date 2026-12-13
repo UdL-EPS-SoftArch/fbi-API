@@ -321,6 +321,16 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
             + "WHERE a.test.id IN :testIds GROUP BY a.test.id")
     List<AttemptCount> countByTestIds(@Param("testIds") List<Long> testIds);
 
+    @RestResource(exported = false)
+    @Query("""
+        SELECT a.test.id AS testId, COUNT(a) AS attemptCount FROM TestAttempt a
+        WHERE a.test.id IN :testIds AND a.status = :status AND a.attemptType = :attemptType
+        GROUP BY a.test.id
+        """)
+    List<AttemptCount> countByTestIdsAndStatusAndAttemptType(@Param("testIds") List<Long> testIds,
+                                                           @Param("status") TestAttempt.Status status,
+                                                           @Param("attemptType") TestAttempt.AttemptType attemptType);
+
     interface AttemptCount {
         Long getTestId();
         long getAttemptCount();

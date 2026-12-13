@@ -161,3 +161,25 @@ Feature: View the status of my custom tests
       | STUDENT | Student restore public | PUBLISHED |
       | ADMIN   | Admin restore draft    | DRAFT     |
       | ADMIN   | Admin restore public   | PUBLISHED |
+
+  Scenario: The author sees submitted regular attempts even after a withdrawal
+    Given I sign in as a custom test author with role "STUDENT"
+    And these tests are available for the My tests list
+      | title           | owner  | type     | status    | public |
+      | Draft quiz      | author | CUSTOM   | DRAFT     | false  |
+      | Moderated quiz  | author | CUSTOM   | WITHDRAWN | true   |
+      | Official quiz   | author | OFFICIAL | PUBLISHED | true   |
+      | Another quiz    | other  | CUSTOM   | PUBLISHED | true   |
+    And the following attempts are stored for "Moderated quiz"
+      | type       | status      |
+      | REGULAR    | SUBMITTED   |
+      | REGULAR    | IN_PROGRESS |
+      | REGULAR    | ABANDONED   |
+      | VALIDATION | SUBMITTED   |
+    When I open the My tests HAL summary
+    Then The response code is 200
+    And My tests has 2 matching tests
+    And My tests summaries contain exactly these tests and submitted attempt counts
+      | title          | attempts |
+      | Draft quiz     | 0        |
+      | Moderated quiz | 1        |

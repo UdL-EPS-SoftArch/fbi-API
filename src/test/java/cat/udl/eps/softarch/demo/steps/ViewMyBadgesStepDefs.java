@@ -60,6 +60,13 @@ public class ViewMyBadgesStepDefs {
         awards.add(userBadgeRepository.save(award));
     }
 
+    /** The award of the badge created in this scenario, for other badge steps (US-EST-41). */
+    UserBadge awardOf(String name) {
+        Badge badge = badges.get(name);
+        return awards.stream().filter(award -> award.getBadge().getId().equals(badge.getId()))
+                .findFirst().orElseThrow();
+    }
+
     @Given("the badge {string} is deactivated")
     public void deactivate(String name) {
         Badge badge = badges.get(name);
@@ -88,12 +95,19 @@ public class ViewMyBadgesStepDefs {
         assertEquals(expected.size(), rows.size(), "Unexpected number of badges");
         for (int i = 0; i < rows.size(); i++) {
             JsonNode row = rows.get(i);
-            Map<String, String> want = expected.get(i);
-            assertEquals(want.get("badge"), row.path("name").asString());
-            assertEquals(want.get("icon"), row.path("iconUrl").asString());
-            assertTrue(row.path("earnedAt").asString().startsWith(want.get("earned on")),
-                    "Earned on " + row.path("earnedAt").asString());
-            assertEquals(Boolean.parseBoolean(want.get("active")), row.path("badgeActive").asBoolean());
+            // Only the columns the table gives are compared
+            for (Map.Entry<String, String> cell : expected.get(i).entrySet()) {
+                String want = cell.getValue();
+                switch (cell.getKey()) {
+                    case "badge" -> assertEquals(want, row.path("name").asString());
+                    case "icon" -> assertEquals(want, row.path("iconUrl").asString());
+                    case "earned on" -> assertTrue(row.path("earnedAt").asString().startsWith(want),
+                            "Earned on " + row.path("earnedAt").asString());
+                    case "active" -> assertEquals(Boolean.parseBoolean(want), row.path("badgeActive").asBoolean());
+                    case "visible" -> assertEquals(Boolean.parseBoolean(want), row.path("isVisible").asBoolean());
+                    default -> throw new IllegalArgumentException("Unknown column " + cell.getKey());
+                }
+            }
         }
     }
 

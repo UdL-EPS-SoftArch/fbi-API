@@ -19,6 +19,7 @@ import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.LeaderboardPeriodService;
 import cat.udl.eps.softarch.demo.service.RateLimitService;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -136,6 +137,7 @@ public class WebSecurityConfig {
             .addFilterAfter(new ReportTargetFilter(), AuthorizationFilter.class)
             .addFilterAfter(new AuditLogReadOnlyFilter(auditRoutes), AuthorizationFilter.class)
             .authorizeHttpRequests((auth) -> auth
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.POST, "/password-changes").authenticated()
                 .requestMatchers("/password-changes/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/account-deletions").authenticated()

@@ -34,7 +34,6 @@ public class SubjectEventHandler {
         this.request = request;
         this.audit = audit;
     }
-    }
 
     @HandleBeforeCreate
     public void handleSubjectPreCreate(Subject subject) {

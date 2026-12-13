@@ -32,6 +32,7 @@ import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
+import cat.udl.eps.softarch.demo.service.ModerationNotificationService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 
 @Component
@@ -48,13 +49,14 @@ public class TestEventHandler {
     final QuestionReorderRepository questionReorderRepository;
     final HttpServletRequest request; // proxy of the current request
     private final AuditLogService audit;
+    private final ModerationNotificationService moderationNotifications;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
                             TestContentService testContentService, Validator validator,
                             TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
                             QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
                             QuestionReorderRepository questionReorderRepository, HttpServletRequest request,
-                            AuditLogService audit) {
+                            AuditLogService audit, ModerationNotificationService moderationNotifications) {
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
@@ -66,6 +68,7 @@ public class TestEventHandler {
         this.questionReorderRepository = questionReorderRepository;
         this.request = request;
         this.audit = audit;
+        this.moderationNotifications = moderationNotifications;
     }
 
     @HandleBeforeCreate
@@ -175,6 +178,7 @@ public class TestEventHandler {
         }
         if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
             audit.record(user, Action.TEST_MODERATION_WITHDRAWN, test, test.getModerationReason());
+            moderationNotifications.notifyAuthor(test, user);
         } else if (test.getTestType() == Test.TestType.OFFICIAL) {
             auditOfficialTransition(user, test, previousStatus);
         }

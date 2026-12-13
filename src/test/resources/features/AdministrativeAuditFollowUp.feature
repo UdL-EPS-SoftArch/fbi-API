@@ -81,15 +81,15 @@ Feature: Audit additional administrative operations
     And There is a subject named "Audit official changes subject"
     And I have a draft "OFFICIAL" test "Audit official changes draft" in subject "Audit official changes subject"
     And the audit target is test "Audit official changes draft"
-    When I send audit operation "<method>" to "{target}" with body '<body>'
+    When I send audit operation "<method>" to "{target}<query>" with body '<body>'
     Then The response code is <status>
     When I read the audit log
     Then the audit log records "<action>" by "admin" for that target
 
     Examples:
-      | method | status | action       | body                           |
-      | PATCH  | 200    | TEST_UPDATED | {"title":"Updated audit draft"} |
-      | DELETE | 204    | TEST_DELETED |                                |
+      | method | status | action       | query           | body                            |
+      | PATCH  | 200    | TEST_UPDATED |                 | {"title":"Updated audit draft"} |
+      | DELETE | 204    | TEST_DELETED | ?confirmed=true |                                 |
 
   Scenario: Adding a question to an official test is audited against the test
     Given I login as "admin" with password "password"

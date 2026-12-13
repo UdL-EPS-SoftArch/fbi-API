@@ -31,10 +31,10 @@ Feature: User privacy
     When I search users whose username contains "admin"
     Then The user search returns 0 users without visible emails
 
-  Scenario: A student cannot delete another user
+  Scenario: The user resource does not support direct account deletion
     Given I login as "demo" with password "password"
     When I delete the user "alice"
-    Then The response code is 403
+    Then The response code is 405
     And The user "alice" still exists
 
   @US-EST-31

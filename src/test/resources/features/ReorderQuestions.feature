@@ -14,6 +14,7 @@ Feature: Reorder questions
     And the public question order is "2,0,1"
     And the question actor is "demo"
     And the existing attempt retains order "0,1,2"
+    And the question actor is "other"
     And a new attempt uses order "2,0,1"
 
   Scenario Outline: Invalid orders leave the sequence unchanged

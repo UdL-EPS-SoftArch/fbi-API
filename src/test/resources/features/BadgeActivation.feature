@@ -2,8 +2,9 @@
 Feature: Activate or deactivate badges
   Background:
     Given the following published official tests for a student
-      | test       | type     | question scores |
-      | Badge exam | OFFICIAL | 2               |
+      | test        | type     | question scores |
+      | Badge exam  | OFFICIAL | 2               |
+      | Follow-up   | OFFICIAL | 2               |
     And there is an active badge named "Test finisher"
 
   Scenario: A deactivated badge is no longer awarded
@@ -36,7 +37,7 @@ Feature: Activate or deactivate badges
     Then The response code is 200
     And the badge "Test finisher" has isActive true
     And the award count for the student's badge "Test finisher" is 0
-    When "student" submits "Badge exam" with correct answers to questions "1" as "next result"
+    When "student" submits "Follow-up" with correct answers to questions "1" as "next result"
     Then the award count for the student's badge "Test finisher" is 1
 
   Scenario: A student who never earned a deactivated badge does not see it in the requirements list

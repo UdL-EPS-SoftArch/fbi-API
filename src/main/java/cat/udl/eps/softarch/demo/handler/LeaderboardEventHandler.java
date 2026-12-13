@@ -7,7 +7,6 @@ import cat.udl.eps.softarch.demo.service.BadgeService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -61,7 +60,7 @@ public class LeaderboardEventHandler {
     }
 
     private void checkAdmin() {
-        User user = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        User user = CurrentUser.get();
         if (user.getRole() != User.Role.ADMIN) {
             throw new AccessDeniedException("Only administrators can manage leaderboards");
         }

@@ -21,25 +21,29 @@ import java.util.Optional;
 @RepositoryRestResource
 public interface AnswerOptionRepository extends CrudRepository<AnswerOption, Long>, PagingAndSortingRepository<AnswerOption, Long> {
 
+    // The author is joined with LEFT JOIN, as in TestRepository, so options of tests without
+    // author are not hidden by an implicit INNER JOIN (Sprint 1 review)
+    String FROM_OPTIONS = "SELECT o FROM AnswerOption o JOIN o.question q JOIN q.test t LEFT JOIN t.author au WHERE ";
+
     String VISIBILITY_CLAUSE =
-        "o.question.test.author.username = ?#{authentication.name} " +
-        "OR (o.question.test.status = 'PUBLISHED' AND o.question.test.isPublic = true " +
-        "    AND (o.question.test.testType <> 'CUSTOM' OR o.question.test.author.suspended = false)) " +
+        "au.username = ?#{authentication.name} " +
+        "OR (t.status = 'PUBLISHED' AND t.isPublic = true " +
+        "    AND (t.testType <> 'CUSTOM' OR au.suspended = false)) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     String LINK_VISIBILITY_CLAUSE = VISIBILITY_CLAUSE +
-        " OR (o.question.test.testType = 'CUSTOM' AND o.question.test.status = 'PUBLISHED' " +
-        "     AND o.question.test.author.suspended = false AND ?#{isAuthenticated()} = true)";
+        " OR (t.testType = 'CUSTOM' AND t.status = 'PUBLISHED' " +
+        "     AND au.suspended = false AND ?#{isAuthenticated()} = true)";
 
     @Override
-    @Query("SELECT o FROM AnswerOption o WHERE " + VISIBILITY_CLAUSE)
+    @Query(FROM_OPTIONS + VISIBILITY_CLAUSE)
     Page<AnswerOption> findAll(Pageable pageable);
 
     @Override
-    @Query("SELECT o FROM AnswerOption o WHERE o.id = :id AND (" + LINK_VISIBILITY_CLAUSE + ")")
+    @Query(FROM_OPTIONS + "o.id = :id AND (" + LINK_VISIBILITY_CLAUSE + ")")
     Optional<AnswerOption> findById(@Param("id") Long id);
 
-    @Query("SELECT o FROM AnswerOption o WHERE o.question = :question AND (" + LINK_VISIBILITY_CLAUSE + ") ORDER BY o.orderIndex")
+    @Query(FROM_OPTIONS + "q = :question AND (" + LINK_VISIBILITY_CLAUSE + ") ORDER BY o.orderIndex")
     Page<AnswerOption> findByQuestion(@Param("question") Question question, Pageable pageable);
 
     @RestResource(exported = false)

@@ -97,6 +97,9 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
     return findByEmail(trimmed).or(() -> findByUsername(trimmed));
   }
 
+  // Internal use (registration duplicate check): not exported, so the API does not reveal which
+  // usernames are registered (Sprint 1 review, recommendation 2)
+  @RestResource(exported = false)
   boolean existsByUsername(@Param("username") String username);
 
   // Internal use (registration duplicate check): not exported so that the API

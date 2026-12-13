@@ -20,31 +20,35 @@ import java.util.Optional;
 @RepositoryRestResource
 public interface QuestionRepository extends CrudRepository<Question, Long>, PagingAndSortingRepository<Question, Long> {
 
+    // The author is joined with LEFT JOIN, as in TestRepository: a path like q.test.author.username
+    // is an implicit INNER JOIN that hides the questions of tests without author (Sprint 1 review)
+    String FROM_QUESTIONS = "SELECT q FROM Question q JOIN q.test t LEFT JOIN t.author au WHERE ";
+
     // Questions are visible to the test author, admins, and when the test is published and public
     String VISIBILITY_CLAUSE =
-        "q.test.author.username = ?#{authentication.name} " +
-        "OR (q.test.status = 'PUBLISHED' AND q.test.isPublic = true " +
-        "    AND (q.test.testType <> 'CUSTOM' OR q.test.author.suspended = false)) " +
+        "au.username = ?#{authentication.name} " +
+        "OR (t.status = 'PUBLISHED' AND t.isPublic = true " +
+        "    AND (t.testType <> 'CUSTOM' OR au.suspended = false)) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     String LINK_VISIBILITY_CLAUSE = VISIBILITY_CLAUSE +
-        " OR (q.test.testType = 'CUSTOM' AND q.test.status = 'PUBLISHED' " +
-        "     AND q.test.author.suspended = false AND ?#{isAuthenticated()} = true)";
+        " OR (t.testType = 'CUSTOM' AND t.status = 'PUBLISHED' " +
+        "     AND au.suspended = false AND ?#{isAuthenticated()} = true)";
 
     @Override
-    @Query("SELECT q FROM Question q WHERE " + VISIBILITY_CLAUSE)
+    @Query(FROM_QUESTIONS + VISIBILITY_CLAUSE)
     Page<Question> findAll(Pageable pageable);
 
     @Override
-    @Query("SELECT q FROM Question q WHERE q.id = :id AND (" + LINK_VISIBILITY_CLAUSE + ")")
+    @Query(FROM_QUESTIONS + "q.id = :id AND (" + LINK_VISIBILITY_CLAUSE + ")")
     Optional<Question> findById(@Param("id") Long id);
 
-    @Query("SELECT q FROM Question q WHERE q.test = :test AND (" + LINK_VISIBILITY_CLAUSE + ") ORDER BY q.orderIndex")
+    @Query(FROM_QUESTIONS + "t = :test AND (" + LINK_VISIBILITY_CLAUSE + ") ORDER BY q.orderIndex")
     Page<Question> findByTest(@Param("test") Test test, Pageable pageable);
 
     @RestResource(path = "incompleteForPreview", rel = "incompleteForPreview")
-    @Query("SELECT q FROM Question q WHERE q.test.id = :testId AND q.test.status = 'DRAFT' " +
-           "AND (q.test.author.username = ?#{authentication.name} OR ?#{hasRole('ADMIN')} = true) " +
+    @Query(FROM_QUESTIONS + "t.id = :testId AND t.status = 'DRAFT' " +
+           "AND (au.username = ?#{authentication.name} OR ?#{hasRole('ADMIN')} = true) " +
            "AND ((SELECT COUNT(o) FROM AnswerOption o WHERE o.question = q) < 2 " +
            "OR (SELECT COUNT(o) FROM AnswerOption o WHERE o.question = q AND o.isCorrect = true) <> 1) " +
            "ORDER BY q.orderIndex, q.id")

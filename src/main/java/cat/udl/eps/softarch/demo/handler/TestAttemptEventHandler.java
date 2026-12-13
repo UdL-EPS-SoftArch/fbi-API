@@ -1,11 +1,14 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Test;
+import cat.udl.eps.softarch.demo.config.QuestionTransactionFilter;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
-import cat.udl.eps.softarch.demo.service.BadgeService;
-import cat.udl.eps.softarch.demo.service.LeaderboardService;
+import cat.udl.eps.softarch.demo.repository.QuestionRepository;
+import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.service.TestAttemptService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
@@ -19,18 +22,16 @@ import java.time.Instant;
 @RepositoryEventHandler
 public class TestAttemptEventHandler {
     final TestAttemptRepository testAttemptRepository;
+    final QuestionRepository questions;
+    final TestRepository tests;
     final TestAttemptService testAttemptService;
-    final LeaderboardService leaderboardService;
-    final BadgeService badgeService;
 
-    public TestAttemptEventHandler(TestAttemptRepository testAttemptRepository,
-                                   TestAttemptService testAttemptService,
-                                   LeaderboardService leaderboardService,
-                                   BadgeService badgeService) {
+    public TestAttemptEventHandler(QuestionRepository questions, TestRepository tests, TestAttemptRepository testAttemptRepository,
+                                   TestAttemptService testAttemptService) {
+        this.questions = questions;
+        this.tests = tests;
         this.testAttemptRepository = testAttemptRepository;
         this.testAttemptService = testAttemptService;
-        this.leaderboardService = leaderboardService;
-        this.badgeService = badgeService;
     }
 
     @HandleBeforeCreate
@@ -49,9 +50,19 @@ public class TestAttemptEventHandler {
         if (test == null) {
             return; // Rejected by @NotNull validation
         }
-        if (!admin) {
-            checkAvailable(test, user);
+        Test lockedTest = tests.lockForContentChange(test.getId()).orElseThrow();
+        TestRepository.TestSnapshot storedTest = tests.findSnapshotById(test.getId()).orElseThrow();
+        checkAvailable(storedTest, user, admin);
+        attempt.setTestVersion(lockedTest.getTestVersion());
+        if (!admin && testAttemptRepository.hasOpenRegularAttempt(user.getId(), test.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An attempt for this test is already in progress");
         }
+        attempt.setOfficialRetake(!admin && storedTest.getTestType() == Test.TestType.OFFICIAL
+                && testAttemptRepository.hasOfficialSubmission(user.getId(), test.getId(), null));
+        var testQuestions = questions.listByTestId(test.getId());
+        testAttemptService.recordSnapshot(attempt, testQuestions);
+        attempt.setQuestionIds(new java.util.ArrayList<>(testQuestions.stream().map(q -> q.getId()).toList()));
+        attempt.setQuestionOrderRecorded(true);
         attempt.setAttemptNumber((int) testAttemptRepository.countByUserAndTest(user, test) + 1);
     }
 
@@ -63,9 +74,20 @@ public class TestAttemptEventHandler {
         TestAttemptRepository.AttemptSnapshot stored = testAttemptRepository.findSnapshotById(attempt.getId())
                 .orElseThrow(() -> new AccessDeniedException("Attempt not found"));
 
+        tests.lockForContentChange(stored.getTestId()).orElseThrow();
+        stored = testAttemptRepository.findSnapshotById(attempt.getId())
+                .orElseThrow(() -> new AccessDeniedException("Attempt not found"));
+
         // Only the user taking the test can touch the attempt (administrators included)
         if (!user.getUsername().equals(stored.getOwnerUsername())) {
             throw new AccessDeniedException("Only the user taking the test can modify the attempt");
+        }
+        var requestAttributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        var request = requestAttributes.getRequest();
+        if (stored.getStatus() == TestAttempt.Status.SUBMITTED
+                && Boolean.TRUE.equals(request.getAttribute(QuestionTransactionFilter.SUBMISSION_RETRY))) {
+            request.setAttribute(QuestionTransactionFilter.SUBMISSION_RETRY, "completed");
+            return;
         }
         // Submitted and abandoned attempts are final
         if (stored.getStatus() != TestAttempt.Status.IN_PROGRESS) {
@@ -92,13 +114,18 @@ public class TestAttemptEventHandler {
     // means the attempt has just been submitted.
     @HandleAfterSave
     public void handleTestAttemptPostSave(TestAttempt attempt) {
-        if (attempt.getStatus() != TestAttempt.Status.SUBMITTED) {
+        var request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+        if ("completed".equals(request.getAttribute(QuestionTransactionFilter.SUBMISSION_RETRY))
+                || attempt.getStatus() != TestAttempt.Status.SUBMITTED) {
             return;
         }
-        if (Boolean.TRUE.equals(attempt.getCountsForLeaderboard())) {
-            leaderboardService.recalculateAll();
-        }
-        badgeService.evaluate(attempt.getUser());
+        testAttemptService.updateSubmissionAwards(attempt);
+    }
+
+    @HandleBeforeLinkSave
+    @HandleBeforeLinkDelete
+    public void handleTestAttemptPreLinkChange(TestAttempt attempt, Object linked) {
+        CurrentUser.denyRelationChange();
     }
 
     // Attempts are the history behind scores, rankings and badges (2.4.5): they are never
@@ -109,10 +136,13 @@ public class TestAttemptEventHandler {
         throw new AccessDeniedException("Test attempts cannot be deleted");
     }
 
-    private void checkAvailable(Test test, User user) {
-        boolean isAuthor = user.getUsername().equals(CurrentUser.usernameOf(test.getAuthor()));
+    private void checkAvailable(TestRepository.TestSnapshot test, User user, boolean admin) {
+        boolean custom = test.getTestType() == Test.TestType.CUSTOM;
+        if (admin && !custom) {
+            return; // Administrators can validate official tests before publication.
+        }
         boolean available = test.getStatus() == Test.Status.PUBLISHED
-                && (Boolean.TRUE.equals(test.getIsPublic()) || isAuthor);
+                && (custom || Boolean.TRUE.equals(test.getIsPublic()) || user.getUsername().equals(test.getAuthorUsername()));
         if (!available) {
             throw new AccessDeniedException("This test is not available");
         }

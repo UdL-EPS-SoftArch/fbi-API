@@ -1,6 +1,8 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.Leaderboard;
+import cat.udl.eps.softarch.demo.domain.Leaderboard.LeaderboardType;
+import cat.udl.eps.softarch.demo.domain.LeaderboardPeriod;
 import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
@@ -14,51 +16,44 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
-/**
- * Recomputes the SUBJECT and GLOBAL leaderboard entries from the stored attempts (2.4.2).
- * Entries are derived data: they are never edited by hand, only recalculated.
- * Call it after a competitive attempt is submitted and when an official test is
- * published, withdrawn or republished.
- */
+/** Recomputes the global and subject leaderboards from the first competitive result per test. */
 @Service
 public class LeaderboardService {
 
     private final TestAttemptRepository testAttemptRepository;
     private final LeaderboardRepository leaderboardRepository;
+    private final LeaderboardPeriodService periods;
+    private final BadgeService badges;
 
     public LeaderboardService(TestAttemptRepository testAttemptRepository,
-                              LeaderboardRepository leaderboardRepository) {
+                              LeaderboardRepository leaderboardRepository, LeaderboardPeriodService periods,
+                              BadgeService badges) {
         this.testAttemptRepository = testAttemptRepository;
         this.leaderboardRepository = leaderboardRepository;
+        this.periods = periods;
+        this.badges = badges;
     }
 
-    /** Best attempt of one user on one test, plus what it cost to reach it (tie-breakers). */
-    private static final class Best {
-        final User user;
-        final Subject subject;
-        int score = -1;
-        int attemptsToBest;
-        long secondsToBest;
-        int attemptsSoFar;
-        long secondsSoFar;
+    private record StudentTest(Long student, Long test) {}
+    record RankingKey(LeaderboardType type, Long student, Long subject) {}
 
-        Best(User user, Subject subject) {
-            this.user = user;
-            this.subject = subject;
+    record RankedStudent(LeaderboardType type, User user, Subject subject, int score, int rank) {
+        RankingKey key() {
+            return keyOf(type, user, subject);
         }
     }
 
-    /** Sum of the best results of one user in one scope (a subject, or everything). */
     private static final class Totals {
         final User user;
-        final Subject subject; // null for GLOBAL
+        final Subject subject;
         int score;
         int attempts;
         long seconds;
@@ -68,99 +63,152 @@ public class LeaderboardService {
             this.subject = subject;
         }
 
-        void add(Best best) {
-            score += best.score;
-            attempts += best.attemptsToBest;
-            seconds += best.secondsToBest;
+        void add(int points, int count, long elapsed) {
+            score += points;
+            attempts += count;
+            seconds += elapsed;
         }
     }
 
     @Transactional
     public void recalculateAll() {
-        // Ordered by user, test, submission time: the first attempt with a strictly higher score
-        // becomes the personal best; equal scores later on do not replace it.
-        Map<String, Best> bests = new LinkedHashMap<>();
-        for (TestAttempt attempt : testAttemptRepository.listEligibleForRanking()) {
-            String key = attempt.getUser().getId() + ":" + attempt.getTest().getId();
-            Best best = bests.computeIfAbsent(key,
-                    k -> new Best(attempt.getUser(), attempt.getTest().getSubject()));
-            best.attemptsSoFar++;
-            best.secondsSoFar += attempt.getDurationSeconds() == null ? 0 : attempt.getDurationSeconds();
-            int score = attempt.getScore() == null ? 0 : attempt.getScore();
-            if (score > best.score) {
-                best.score = score;
-                best.attemptsToBest = best.attemptsSoFar;
-                best.secondsToBest = best.secondsSoFar;
-            }
-        }
-
-        Map<String, Totals> subjectTotals = new LinkedHashMap<>();
-        Map<Long, Totals> globalTotals = new LinkedHashMap<>();
-        for (Best best : bests.values()) {
-            subjectTotals.computeIfAbsent(best.user.getId() + ":" + best.subject.getId(),
-                    k -> new Totals(best.user, best.subject)).add(best);
-            globalTotals.computeIfAbsent(best.user.getId(),
-                    k -> new Totals(best.user, null)).add(best);
-        }
-
-        Map<String, Leaderboard> existing = new HashMap<>();
-        List<Leaderboard> all = new ArrayList<>();
-        for (Leaderboard entry : leaderboardRepository.findAll()) {
-            all.add(entry);
-            existing.putIfAbsent(key(entry.getLeaderboardType(), entry.getUser(), entry.getSubject()), entry);
-        }
-
-        Set<Leaderboard> used = Collections.newSetFromMap(new IdentityHashMap<>());
-        Instant now = Instant.now();
-        store(subjectTotals.values(), Leaderboard.LeaderboardType.SUBJECT, existing, used, now);
-        store(globalTotals.values(), Leaderboard.LeaderboardType.GLOBAL, existing, used, now);
-
-        // Users that are no longer eligible (withdrawn test, ...) disappear from the ranking
-        for (Leaderboard entry : all) {
-            if (!used.contains(entry)) {
-                leaderboardRepository.delete(entry);
-            }
-        }
+        badges.evaluate(rewriteCurrentRankings());
     }
 
-    private void store(Collection<Totals> totals, Leaderboard.LeaderboardType type,
-                       Map<String, Leaderboard> existing, Set<Leaderboard> used, Instant now) {
-        List<Totals> sorted = new ArrayList<>(totals);
-        // Higher score, fewer attempts, less time; username only fixes the display order
-        sorted.sort(Comparator.<Totals>comparingInt(t -> -t.score)
+    @Transactional
+    public void recalculateAfterSubmission(Long studentId) {
+        Set<Long> candidateIds = rewriteCurrentRankings();
+        candidateIds.add(studentId);
+        badges.evaluate(candidateIds);
+    }
+
+    private Set<Long> rewriteCurrentRankings() {
+        periods.lockActivePeriod();
+        // A submission made while its test was withdrawn becomes eligible on republication.
+        testAttemptRepository.restoreEligibleAttempts();
+        return writeCurrent(calculate(testAttemptRepository.listEligibleForRanking(), Map.of()));
+    }
+
+    /** Ranking queries supply attempts in submission order within each student and test. */
+    static List<TestAttempt> firstAttempts(List<TestAttempt> orderedAttempts) {
+        Set<StudentTest> counted = new HashSet<>();
+        return orderedAttempts.stream()
+                .filter(attempt -> counted.add(new StudentTest(attempt.getUser().getId(), attempt.getTest().getId())))
+                .toList();
+    }
+
+    List<RankedStudent> calculate(List<TestAttempt> attempts, Map<Long, Integer> correctedScores) {
+        Map<RankingKey, Totals> subjectTotals = new LinkedHashMap<>();
+        for (TestAttempt attempt : firstAttempts(attempts)) {
+            User user = attempt.getUser();
+            Subject subject = attempt.getTest().getSubject();
+            int score = correctedScores.getOrDefault(attempt.getId(), Objects.requireNonNullElse(attempt.getScore(), 0));
+            int seconds = Objects.requireNonNullElse(attempt.getDurationSeconds(), 0);
+            subjectTotals.computeIfAbsent(keyOf(LeaderboardType.SUBJECT, user, subject),
+                    ignored -> new Totals(user, subject)).add(score, 1, seconds);
+        }
+
+        Map<Long, List<Totals>> bySubject = new LinkedHashMap<>();
+        Map<Long, Totals> globalTotals = new LinkedHashMap<>();
+        for (Totals total : subjectTotals.values()) {
+            bySubject.computeIfAbsent(total.subject.getId(), ignored -> new ArrayList<>()).add(total);
+            globalTotals.computeIfAbsent(total.user.getId(), ignored -> new Totals(total.user, null))
+                    .add(total.score, total.attempts, total.seconds);
+        }
+
+        var ranked = new ArrayList<RankedStudent>();
+        for (List<Totals> subjectRanking : bySubject.values()) {
+            addRanking(ranked, subjectRanking, LeaderboardType.SUBJECT);
+        }
+        addRanking(ranked, globalTotals.values(), LeaderboardType.GLOBAL);
+        return ranked;
+    }
+
+    private void addRanking(List<RankedStudent> ranking, Collection<Totals> totals, LeaderboardType type) {
+        // Username only orders rows whose score and both tie-breakers are equal.
+        var byStanding = Comparator.<Totals>comparingInt(t -> t.score).reversed()
                 .thenComparingInt(t -> t.attempts)
-                .thenComparingLong(t -> t.seconds)
-                .thenComparing(t -> t.user.getUsername()));
+                .thenComparingLong(t -> t.seconds);
+        List<Totals> sorted = totals.stream().sorted(byStanding.thenComparing(t -> t.user.getUsername())).toList();
 
         int rank = 0;
         Totals previous = null;
         for (int i = 0; i < sorted.size(); i++) {
             Totals current = sorted.get(i);
-            // Same rank only when score and both tie-breakers are equal
-            if (previous == null
-                    || current.score != previous.score
-                    || current.attempts != previous.attempts
-                    || current.seconds != previous.seconds) {
+            if (previous == null || byStanding.compare(previous, current) != 0) {
                 rank = i + 1;
             }
+            ranking.add(new RankedStudent(type, current.user, current.subject, current.score, rank));
             previous = current;
-
-            Leaderboard entry = existing.get(key(type, current.user, current.subject));
-            if (entry == null) {
-                entry = new Leaderboard();
-                entry.setUser(current.user);
-                entry.setSubject(current.subject);
-                entry.setLeaderboardType(type);
-            }
-            entry.setScore(current.score);
-            entry.setRank(rank);
-            entry.setCalculatedAt(now);
-            leaderboardRepository.save(entry);
-            used.add(entry);
         }
     }
 
-    private static String key(Leaderboard.LeaderboardType type, User user, Subject subject) {
-        return type + ":" + (user == null ? 0 : user.getId()) + ":" + (subject == null ? 0 : subject.getId());
+    Set<Long> writeCurrent(List<RankedStudent> ranked) {
+        List<Leaderboard> existing = leaderboardRepository.listAllForRecalculation();
+        Map<RankingKey, Leaderboard> byKey = indexEntries(existing);
+        Set<Leaderboard> used = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Long> candidateIds = new HashSet<>();
+        Instant now = Instant.now();
+        for (RankedStudent student : ranked) {
+            candidateIds.add(student.user().getId());
+            Leaderboard entry = byKey.get(student.key());
+            if (entry == null) {
+                entry = new Leaderboard();
+                entry.setUser(student.user());
+                entry.setSubject(student.subject());
+                entry.setLeaderboardType(student.type());
+            }
+            used.add(entry);
+            if (student.type() == LeaderboardType.GLOBAL || differs(entry, student)) {
+                update(entry, student, now);
+            }
+        }
+        for (Leaderboard entry : existing) {
+            if (!used.contains(entry)) {
+                candidateIds.add(entry.getUser().getId());
+                leaderboardRepository.delete(entry);
+            }
+        }
+        return candidateIds;
+    }
+
+    Map<RankingKey, Leaderboard> archivedEntries(LeaderboardPeriod period) {
+        return indexEntries(leaderboardRepository.listArchivedEntries(period));
+    }
+
+    Set<Long> writeArchive(Map<RankingKey, Leaderboard> archived, List<RankedStudent> ranked) {
+        Set<Long> candidateIds = new HashSet<>();
+        Instant now = Instant.now();
+        for (RankedStudent student : ranked) {
+            candidateIds.add(student.user().getId());
+            Leaderboard entry = archived.get(student.key());
+            if (differs(entry, student)) {
+                update(entry, student, now);
+            }
+        }
+        return candidateIds;
+    }
+
+    static boolean differs(Leaderboard entry, RankedStudent student) {
+        return !Objects.equals(entry.getScore(), student.score()) || !Objects.equals(entry.getRank(), student.rank());
+    }
+
+    static RankingKey keyOf(LeaderboardType type, User user, Subject subject) {
+        return new RankingKey(type, user == null ? null : user.getId(), subject == null ? null : subject.getId());
+    }
+
+    private Map<RankingKey, Leaderboard> indexEntries(List<Leaderboard> entries) {
+        Map<RankingKey, Leaderboard> indexed = new LinkedHashMap<>();
+        for (Leaderboard entry : entries) {
+            indexed.putIfAbsent(keyOf(entry.getLeaderboardType(), entry.getUser(), entry.getSubject()), entry);
+        }
+        return indexed;
+    }
+
+    private void update(Leaderboard entry, RankedStudent student, Instant now) {
+        entry.setScore(student.score());
+        entry.setRank(student.rank());
+        entry.setCalculatedAt(now);
+        leaderboardRepository.save(entry);
     }
 }

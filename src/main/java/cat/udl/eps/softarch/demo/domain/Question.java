@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.domain;
 
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.*;
@@ -31,6 +32,12 @@ public class Question extends UriEntity<Long> {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Transient
+    @EqualsAndHashCode.Exclude
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private OfficialTestEdit officialEdit;
+
     @NotNull
     @ManyToOne
     @JsonIdentityReference(alwaysAsId = true)
@@ -45,11 +52,25 @@ public class Question extends UriEntity<Long> {
     @Enumerated(EnumType.STRING)
     private QuestionType questionType = QuestionType.SINGLE_CHOICE;
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer orderIndex;
 
     @NotNull
     @PositiveOrZero
     private Integer score = 1;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Boolean annulled;
+
+    public boolean isAnnulled() {
+        return Boolean.TRUE.equals(annulled);
+    }
+
+    /** US-EST-19: a question worth 0 points is shown as "not scored". Derived, not stored. */
+    @JsonProperty(value = "scored", access = JsonProperty.Access.READ_ONLY)
+    public boolean isScored() {
+        return !isAnnulled() && score != null && score > 0;
+    }
 
     @CreatedDate
     @DateTimeFormat

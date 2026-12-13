@@ -9,10 +9,10 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>cat.udl.eps.softarch</groupId>
-	<artifactId>spring-template</artifactId>
+	<artifactId>fbi-api</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>spring-template</name>
-	<description>Demo project for Spring Boot</description>
+	<name>fbi-api</name>
+	<description>FBI exam preparation platform API (Spring Data REST)</description>
 	<properties>
 		<java.version>21</java.version>
 		<lombok.version>1.18.48</lombok.version>

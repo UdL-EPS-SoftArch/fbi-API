@@ -39,11 +39,17 @@ public class NotificationEventHandler {
         if (!user.getUsername().equals(stored.getRecipientUsername())) {
             throw new AccessDeniedException("Only the recipient can modify the notification");
         }
-        // The recipient can only mark it as seen: not reassign it nor rewrite the message
         if (!stored.getRecipientUsername().equals(CurrentUser.usernameOf(notification.getRecipient()))
-                || !Objects.equals(stored.getMessage(), notification.getMessage())) {
+                || !Objects.equals(stored.getMessage(), notification.getMessage())
+                || !Objects.equals(stored.getTargetUrl(), notification.getTargetUrl())) {
             throw new AccessDeniedException("Only the seen flag of a notification can be changed");
         }
+    }
+
+    @HandleBeforeLinkSave
+    @HandleBeforeLinkDelete
+    public void handleNotificationPreLinkChange(Notification notification, Object linked) {
+        CurrentUser.denyRelationChange();
     }
 
     @HandleBeforeDelete

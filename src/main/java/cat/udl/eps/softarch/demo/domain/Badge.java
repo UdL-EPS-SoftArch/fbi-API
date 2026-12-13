@@ -12,6 +12,11 @@ import org.hibernate.validator.constraints.Length;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import org.springframework.format.annotation.DateTimeFormat;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.time.Instant;
 
@@ -39,6 +44,7 @@ public class Badge extends UriEntity<Long> {
     private String requirementType;
 
     @PositiveOrZero
+    @JsonDeserialize(using = RequirementValueDeserializer.class)
     private Integer requirementValue;
 
     @NotNull
@@ -48,4 +54,14 @@ public class Badge extends UriEntity<Long> {
     @DateTimeFormat
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant createdAt;
+
+    static class RequirementValueDeserializer extends ValueDeserializer<Integer> {
+        @Override
+        public Integer deserialize(JsonParser parser, DeserializationContext context) {
+            if (parser.hasToken(JsonToken.VALUE_NUMBER_FLOAT)) {
+                return context.reportInputMismatch(Integer.class, "The badge requirement value must be an integer");
+            }
+            return context.readValue(parser, Integer.class);
+        }
+    }
 }

@@ -195,6 +195,10 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
     @RestResource(exported = false)
     List<Test> findByTitle(String title);
 
+    // Custom tests of an account being deleted (US-EST-48); not filtered: internal use only
+    @RestResource(exported = false)
+    List<Test> findByAuthorIdAndTestType(Long authorId, Test.TestType testType);
+
     /** Values as stored in the database (never the entity merged with the request body). */
     interface TestSnapshot {
         String getAuthorUsername();

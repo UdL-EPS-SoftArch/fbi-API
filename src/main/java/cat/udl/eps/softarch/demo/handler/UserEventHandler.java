@@ -9,10 +9,8 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.rest.core.annotation.HandleAfterCreate;
-import org.springframework.data.rest.core.annotation.HandleAfterDelete;
 import org.springframework.data.rest.core.annotation.HandleAfterLinkSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
-import org.springframework.data.rest.core.annotation.HandleBeforeDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeLinkDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeLinkSave;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
@@ -107,12 +105,6 @@ public class UserEventHandler {
         return current;
     }
 
-    @HandleBeforeDelete
-    public void handleUserPreDelete(User user) {
-        logger.info("Before deleting: {}", user.toString());
-        checkSelfOrAdmin(user, "Users can only delete their own account");
-    }
-
     @HandleBeforeLinkSave
     @HandleBeforeLinkDelete
     public void handleUserPreLinkChange(User user, Object o) {
@@ -126,11 +118,6 @@ public class UserEventHandler {
         user.encodePassword();
         userRepository.save(user);
         emailVerificationService.sendVerification(user);
-    }
-
-    @HandleAfterDelete
-    public void handleUserPostDelete(User user) {
-        logger.info("After deleting: {}", user.toString());
     }
 
     @HandleAfterLinkSave

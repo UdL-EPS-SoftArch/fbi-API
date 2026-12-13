@@ -14,7 +14,6 @@ import cat.udl.eps.softarch.demo.service.RateLimitService;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -61,7 +60,7 @@ public class ReportEventHandler {
 
     @HandleBeforeCreate
     public void handleReportPreCreate(Report report) {
-        User user = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        User user = CurrentUser.get();
         // Limited per account here, where the reporter is already authenticated.
         rateLimitService.consume("reports", user.getUsername());
         report.setReporter(user);
@@ -128,7 +127,7 @@ public class ReportEventHandler {
 
     @HandleBeforeSave
     public void handleReportPreSave(Report report) {
-        User user = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        User user = CurrentUser.get();
         if (user.getRole() != User.Role.ADMIN) {
             throw new AccessDeniedException("Only administrators can manage reports");
         }
@@ -193,7 +192,7 @@ public class ReportEventHandler {
 
     @HandleBeforeDelete
     public void handleReportPreDelete(Report report) {
-        User user = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        User user = CurrentUser.get();
         if (user.getRole() != User.Role.ADMIN) {
             throw new AccessDeniedException("Only administrators can delete reports");
         }

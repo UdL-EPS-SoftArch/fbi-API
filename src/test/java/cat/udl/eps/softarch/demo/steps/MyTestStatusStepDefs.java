@@ -9,14 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import cat.udl.eps.softarch.demo.domain.Subject;
 import cat.udl.eps.softarch.demo.domain.Test;
+import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.SubjectRepository;
+import cat.udl.eps.softarch.demo.repository.TestAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.TestRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,16 +37,18 @@ public class MyTestStatusStepDefs {
     private final UserRepository userRepository;
     private final SubjectRepository subjectRepository;
     private final TestRepository testRepository;
+    private final TestAttemptRepository attemptRepository;
     private User author;
 
     public MyTestStatusStepDefs(StepDefs stepDefs, AuthenticationStepDefs authentication,
                                 UserRepository userRepository, SubjectRepository subjectRepository,
-                                TestRepository testRepository) {
+                                TestRepository testRepository, TestAttemptRepository attemptRepository) {
         this.stepDefs = stepDefs;
         this.authentication = authentication;
         this.userRepository = userRepository;
         this.subjectRepository = subjectRepository;
         this.testRepository = testRepository;
+        this.attemptRepository = attemptRepository;
     }
 
     @Given("I sign in as a custom test author with role {string}")
@@ -84,6 +89,31 @@ public class MyTestStatusStepDefs {
         Test test = findAuthoredTest(title);
         test.setStatus(Test.Status.WITHDRAWN);
         testRepository.save(test);
+    }
+
+    @Given("the following attempts are stored for {string}")
+    public void storeAttempts(String title, DataTable table) {
+        Test test = findAuthoredTest(title);
+        for (Map<String, String> row : table.asMaps()) {
+            TestAttempt attempt = new TestAttempt();
+            attempt.setTest(test);
+            attempt.setUser(author);
+            attempt.setAttemptType(TestAttempt.AttemptType.valueOf(row.get("type")));
+            attempt.setStatus(TestAttempt.Status.valueOf(row.get("status")));
+            attempt.setStartedAt(Instant.now());
+            if (attempt.getStatus() == TestAttempt.Status.SUBMITTED) {
+                attempt.setSubmittedAt(Instant.now());
+            }
+            attemptRepository.save(attempt);
+        }
+    }
+
+    @When("I open the My tests HAL summary")
+    public void openMyTestsSummary() throws Exception {
+        stepDefs.result = stepDefs.mockMvc.perform(get(MY_TESTS_PATH)
+                .param("summary", "true")
+                .accept(MediaType.parseMediaType("application/hal+json"))
+                .with(AuthenticationStepDefs.authenticate()));
     }
 
     @When("I open My tests")
@@ -151,6 +181,23 @@ public class MyTestStatusStepDefs {
                 boolean isPublic = Boolean.parseBoolean(row.get("public"));
                 stepDefs.result.andExpect(jsonPath(testField(title, "isPublic"), containsInAnyOrder(isPublic)));
             }
+        }
+    }
+
+    @Then("My tests summaries contain exactly these tests and submitted attempt counts")
+    public void verifySummary(DataTable table) throws Exception {
+        List<Map<String, String>> rows = table.asMaps();
+        verifyTitles(rows.stream().map(row -> row.get("title")).toArray(String[]::new));
+        for (Map<String, String> row : rows) {
+            String title = row.get("title");
+            Test test = findAuthoredTest(title);
+            stepDefs.result
+                    .andExpect(jsonPath(testField(title, "submittedAttemptCount"),
+                            containsInAnyOrder(Integer.parseInt(row.get("attempts")))))
+                    .andExpect(jsonPath(testField(title, "subjectName"), containsInAnyOrder(subject().getName())))
+                    .andExpect(jsonPath(testField(title, "updatedAt"), containsInAnyOrder(test.getUpdatedAt().toString())))
+                    .andExpect(jsonPath(testField(title, "_links.self.href"),
+                            containsInAnyOrder("http://localhost" + test.getUri())));
         }
     }
 

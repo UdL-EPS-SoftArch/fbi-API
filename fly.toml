@@ -1,9 +1,4 @@
-# fly.toml app configuration file generated for spring-template on 2026-08-01T13:07:33Z
-#
-# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
-#
-
-app = 'spring-template'
+# Select the target app with flyctl deploy --app.
 primary_region = 'ams'
 
 [build]

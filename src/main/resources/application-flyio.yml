@@ -1,5 +1,5 @@
-allowed-origins: "https://react-template.vercel.app,https://react-template-*.vercel.app"
-default-password: password
+allowed-origins: "${FBI_ALLOWED_ORIGINS}"
+default-password: "${FBI_BOOTSTRAP_PASSWORD}"
 
 server:
   port: 8080

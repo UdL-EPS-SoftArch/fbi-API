@@ -2,77 +2,111 @@ name: CI/CD
 
 on:
   push:
-    branches: [ main ]
+    branches: [dev, main]
   pull_request:
-    branches: [ main ]
+    branches: [dev, main]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Set up Java 21
         uses: actions/setup-java@v5
         with:
           java-version: 21
-          distribution: 'temurin'
-      - name: Build with Maven
+          distribution: temurin
+          cache: maven
+      - name: Build and test with Maven
         run: mvn -B package --file pom.xml
-      - name: Upload Cucumber Report
-        if: always()
+      - name: Upload Cucumber report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.1
         with:
           name: cucumber-report
           path: target/cucumber-report.html
           retention-days: 30
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      - name: Deploy to fly.io
-        if: success() && github.ref == 'refs/heads/main'
-        run: flyctl deploy --remote-only
+      - name: Upload application JAR
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: application-jar
+          path: target/fbi-api-*.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    concurrency:
+      group: release-${{ github.ref_name }}
+    steps:
+      - name: Check release configuration
+        if: vars.FLY_APP_NAME == '' && vars.DOCKERHUB_IMAGE == ''
+        run: echo "Set FLY_APP_NAME or DOCKERHUB_IMAGE in this environment to enable publishing."
+      - uses: actions/checkout@v5
+        if: vars.FLY_APP_NAME != '' || vars.DOCKERHUB_IMAGE != ''
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        id: download-jar
+        if: vars.FLY_APP_NAME != '' || vars.DOCKERHUB_IMAGE != ''
+        with:
+          name: application-jar
+          path: target
+      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+        if: vars.FLY_APP_NAME != ''
+      - name: Deploy to Fly.io
+        if: vars.FLY_APP_NAME != ''
+        run: flyctl deploy --remote-only --app "$FLY_APP_NAME"
         env:
+          FLY_APP_NAME: ${{ vars.FLY_APP_NAME }}
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-      - name: Login to DockerHub
-        if: success() && github.ref == 'refs/heads/main'
+      - name: Log in to Docker Hub
+        id: dockerhub-login
+        if: ${{ !cancelled() && steps.download-jar.outcome == 'success' && vars.DOCKERHUB_IMAGE != '' }}
         uses: docker/login-action@v4.6.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Push to Docker Hub
-        if: success() && github.ref == 'refs/heads/main'
-        id: docker_build
+      - name: Publish image to Docker Hub
+        if: steps.dockerhub-login.outcome == 'success' && !cancelled()
         uses: docker/build-push-action@v7.3.0
         with:
           context: .
           push: true
           tags: |
-            udlepssoftarch/spring-template:${{ github.sha }}
-            udlepssoftarch/spring-template:latest
-      - name: Stage Cucumber Report for Pages
-        if: github.ref == 'refs/heads/main'
-        run: mkdir -p pages-site/reports && cp target/cucumber-report.html pages-site/reports/
-      - name: Upload Pages Artifact
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v5.0.0
-        with:
-          path: ./pages-site
+            ${{ vars.DOCKERHUB_IMAGE }}:${{ github.sha }}
+            ${{ vars.DOCKERHUB_IMAGE }}:${{ github.ref_name }}
 
-  deploy-pages:
-    if: github.ref == 'refs/heads/main'
+  publish-report:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_CUCUMBER_PAGES == 'true'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
     steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cucumber-report
+          path: pages-site/reports
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: pages-site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5.0.0

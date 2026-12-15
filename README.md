@@ -9,6 +9,21 @@ The FBI API is the backend being developed for FBI, a platform that helps studen
 
 The capabilities below describe the intended platform and are not necessarily implemented yet. For the role model, domain rules and detailed requirements, see [Platform Roles and Features](docs/Context-FBI.md) and [User Stories](docs/User-Stories-FBI.md).
 
+## CI/CD
+
+GitHub Actions runs the Java 21 Maven build and Cucumber tests on pushes to `dev` and `main`, and on pull requests targeting either branch. The `CI/CD` workflow can also be run manually to validate a branch.
+
+After a successful push, `dev` uses the GitHub environment `staging` and `main` uses `production`. In **Settings → Environments**, configure each environment for its branch and add the values for the services it should publish to.
+
+| Service | Environment variables in GitHub | Environment secrets in GitHub |
+| --- | --- | --- |
+| Fly.io | `FLY_APP_NAME` | `FLY_API_TOKEN` scoped to that app |
+| Docker Hub | `DOCKERHUB_IMAGE` (namespace/repository) | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` |
+
+Fly.io and Docker Hub each require their destination variable before the workflow attempts to publish. Set `FBI_ALLOWED_ORIGINS` to the frontend origins and set a strong `FBI_BOOTSTRAP_PASSWORD` as a secret on each Fly.io app before deploying. Docker Hub images are tagged with the commit SHA and the branch name.
+
+To publish the Cucumber report from `main`, select **GitHub Actions** as the Pages source and set the repository Actions variable `PUBLISH_CUCUMBER_PAGES` to `true`. Each CI run retains its own report as an artifact when Cucumber generates it.
+
 ## Vision
 
 FBI aims to give students an accessible way to explore subject material, practice with official and custom tests, review their results and measure their progress. The platform also aims to maintain fair competition and trustworthy content through automatic grading, privacy protections and administrative moderation.

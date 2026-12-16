@@ -139,7 +139,7 @@ Ensure that the platform remains reliable, consistent and secure through content
 
 ### **2.4. Other Relevant Information and Domain Rules**
 
-The following rules expand the product decisions in this specification and establish a shared reference for implementation. Confirmed project decisions include the two leaderboard types, personal-best scores, current eligibility of published official tests, noncompetitive custom tests, permanent submitted scores, self-service publication of custom tests, proactive moderation and the intended author notification after moderation withdrawal.
+The following rules expand the product decisions in this specification and establish a shared reference for implementation. Confirmed project decisions include the two leaderboard types, first-attempt scores for official tests (retakes are practice), current eligibility of published official tests, noncompetitive custom tests, permanent submitted scores, self-service publication of custom tests, proactive moderation and the intended author notification after moderation withdrawal.
 
 Specific values or workflows not stated in the original requirements—such as precise report states, attempt statuses and initial grading restrictions—are presented as proposed implementation conventions. They must be reviewed and approved by the team before AI agents treat them as final acceptance criteria. Agents must not invent incompatible alternatives or silently change the class diagram. Features marked \*future scope\* are not part of the initial release.
 
@@ -169,18 +169,18 @@ Proposed status convention (requires approval): the allowed report statuses are 
 
 There are exactly two leaderboard types in the initial release:
 
-1. Subject leaderboard: ranks students by their combined personal-best scores across eligible official tests associated with that subject.  
+1. Subject leaderboard: ranks students by the combined scores of their first submitted attempts across eligible official tests associated with that subject.  
 2. Global leaderboard: ranks students by the sum of their subject-leaderboard scores across all subjects.
 
-There is no separate test-level leaderboard. A test can still display a student's personal-best score and attempt history; those are personal results, not a third ranking type.
+There is no separate test-level leaderboard. A test can still display a student's personal-best score and attempt history (US-EST-35); those are personal results, not a third ranking type, and the personal best does not determine the leaderboard score.
 
 An attempt is eligible for competitive calculation only when all of the following conditions hold: it belongs to a student rather than an administrator; it is a completed, submitted attempt of an official test; the test currently has \`status \= published\` and \`is\_public \= true\`; and the attempt was created through the regular test-taking workflow rather than administrative validation. The server sets \`counts\_for\_leaderboard\`; clients cannot set it. Custom, preview, validation, unfinished and abandoned attempts never count.
 
-Personal best per test. If a student takes an eligible official test multiple times, their contribution from that test is the highest score ever stored in a submitted attempt, not the sum of all their attempts. Taking the test again only increases the contribution if the new attempt has a strictly higher score. An equal score does not replace the earlier best attempt for tie-breaking purposes.
+First attempt per test. If a student takes an eligible official test multiple times, their contribution from that test is the score of their first submitted attempt, not their best score and not the sum of all their attempts. Later attempts are retakes for practice (US-EST-49): the server marks them \`official\_retake\`, they are stored in the student's history and may raise their personal best (US-EST-35), but they never change any leaderboard, whatever their score. An attempt abandoned without submission does not count as the first attempt.
 
-Subject calculation. For each eligible official test in the subject, take that student's highest submitted score, or zero if they have never completed the test, and add those values together. For example:
+Subject calculation. For each eligible official test in the subject, take the score of that student's first submitted attempt, or zero if they have never completed the test, and add those values together. For example:
 
-\| Official test \| Highest submitted score \|
+\| Official test \| First submitted score \|
 
 \| \--- \| \---: \|
 
@@ -197,11 +197,11 @@ Global calculation. Sum the student's current subject totals. For example, score
 Ranking and tie-breakers. Rank entries using the following order, applying the next criterion only when the preceding one is tied:
 
 1. Higher total score ranks first.  
-2. Fewer submitted attempts needed to reach the personal bests ranks first.  
-3. Lower cumulative time spent on those attempts ranks first.  
+2. Fewer counted attempts ranks first. Each eligible official test contributes exactly one attempt, its first submission, so this favours the student who reached the score with fewer official tests.  
+3. Lower cumulative time spent on those counted attempts ranks first.  
 4. If everything remains tied, display the same rank for those students. A deterministic secondary display order, such as \`username\`, may be used without changing the shared rank.
 
-To make the second and third criteria reproducible, calculate them \*per official test\*. Count the student's submitted attempts from their first submission up to and including the first attempt that achieved their current highest score. Sum those counts across the eligible tests for the subject. For elapsed time, sum the durations of those same submitted attempts, measured from \`started\_at\` to \`submitted\_at\`. A student's subsequent equal-scoring attempts do not improve their tie-breakers. If the student later achieves a strictly higher best score, the new best and its corresponding number of attempts and cumulative elapsed time become the basis of the ranking.
+To make the second and third criteria reproducible, calculate them \*per official test\* from the counted first attempts only. Each eligible test counts one attempt; sum those counts across the eligible tests for the subject. For elapsed time, sum the durations of those same first attempts, measured from \`started\_at\` to \`submitted\_at\`. Retakes never change the score or the tie-breakers. A leaderboard correction (US-ADM-17) recalculates the score of the first attempts only.
 
 For global ties, aggregate both tie-breaker totals across all eligible official tests in all subjects. Leaderboard entries are calculated only for students with at least one eligible submitted attempt; a missing test contribution is worth zero, not an additional attempt. Attempts deliberately abandoned without submission do not count as submitted attempts and must not be treated as scored; safeguards against repeated abandonment can be added separately if abuse appears.
 
@@ -305,7 +305,7 @@ The class diagram is the current data-model reference. To avoid accidental contr
 
 1. **Permissions:** Students inherit public visitor features. Administrators inherit those features and non-competitive student workflows, but administrative validation never earns leaderboard points.  
 2. **Two test types:** Only administrators create official tests. Students and administrators can create custom practice tests. Both test types can be automatically graded; only eligible official attempts influence rankings.  
-3. **Two ranking types:** Only subject and global leaderboards exist in the first release; they use each student's best eligible result per official test. Score and tie-break calculations follow Section 2.4.2.  
+3. **Two ranking types:** Only subject and global leaderboards exist in the first release; they use each student's first eligible submitted result per official test; later retakes are practice. Score and tie-break calculations follow Section 2.4.2.  
 4. **No routine resets:** Rankings are lifetime totals. Exceptional period-based resets are a future feature requiring explicit historical persistence.  
 5. **Publication:** Lifecycle \`status\` and public visibility \`is\_public\` are separate concepts. Custom-test publication is self-service after validation; administrators can moderate or withdraw content.  
 6. **History integrity:** Submitted results are retained if tests are modified or withdrawn. Old scores are not silently regraded. Physical deletion must not destroy attempts, answers, leaderboard evidence or reports.  

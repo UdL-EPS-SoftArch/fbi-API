@@ -20,6 +20,17 @@ public interface AuditEntryRepository extends Repository<AuditEntry, Long> {
     @Query("SELECT entry FROM AuditEntry entry ORDER BY entry.occurredAt DESC, entry.id DESC")
     Page<AuditEntry> findAll(Pageable pageable);
 
+    // US-ADM-14: the publications and withdrawals of one test, oldest first
+    @RestResource(path = "statusHistory", rel = "statusHistory")
+    @Query("""
+            SELECT entry FROM AuditEntry entry
+            WHERE entry.target = :target
+              AND entry.action IN (cat.udl.eps.softarch.demo.domain.AuditEntry.Action.TEST_PUBLISHED,
+                                   cat.udl.eps.softarch.demo.domain.AuditEntry.Action.TEST_WITHDRAWN)
+            ORDER BY entry.occurredAt ASC, entry.id ASC
+            """)
+    Page<AuditEntry> statusHistory(@Param("target") String target, Pageable pageable);
+
     @RestResource(path = "filter", rel = "filter")
     @Query("""
             SELECT entry FROM AuditEntry entry

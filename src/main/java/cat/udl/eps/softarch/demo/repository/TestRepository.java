@@ -88,6 +88,15 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
                                   @Param("status") Test.Status status,
                                   Pageable pageable);
 
+    // US-ADM-14: every official test with its status; sortable by last change (sort=updatedAt,desc)
+    @RestResource(path = "officialByStatus", rel = "officialByStatus")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(value = "SELECT t FROM Test t LEFT JOIN FETCH t.author WHERE t.testType = 'OFFICIAL' "
+                   + "AND (:status IS NULL OR t.status = :status)",
+           countQuery = "SELECT COUNT(t) FROM Test t WHERE t.testType = 'OFFICIAL' "
+                        + "AND (:status IS NULL OR t.status = :status)")
+    Page<Test> findOfficialByStatus(@Param("status") Test.Status status, Pageable pageable);
+
     @Query("SELECT t FROM Test t WHERE t.subject = :subject AND t.status = 'PUBLISHED' AND t.isPublic = true AND "
            + DISCOVERABLE_AUTHOR_CLAUSE)
     Page<Test> findPublicPublishedBySubject(@Param("subject") Subject subject, Pageable pageable);

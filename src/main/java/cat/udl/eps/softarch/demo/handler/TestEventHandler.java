@@ -155,6 +155,9 @@ public class TestEventHandler {
         checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
         if (test.getStatus() == Test.Status.WITHDRAWN && stored.getStatus() != Test.Status.WITHDRAWN) {
+            if (stored.getTestType() == Test.TestType.OFFICIAL && stored.getStatus() != Test.Status.PUBLISHED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a published official test can be withdrawn");
+            }
             SensitiveActionConfirmation.require(request);
         }
         defaultToPublic(test, stored);

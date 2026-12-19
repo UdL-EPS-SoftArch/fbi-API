@@ -13,6 +13,12 @@ final class SensitiveActionConfirmation {
         }
     }
 
+    static void require(HttpServletRequest request, String warning) {
+        if (!"true".equals(singleParameter(request, "confirmed"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, warning);
+        }
+    }
+
     static void requireSubjectName(HttpServletRequest request, String name) {
         require(request);
         if (name == null || !name.equals(singleParameter(request, "confirmation"))) {

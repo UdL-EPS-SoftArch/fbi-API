@@ -167,6 +167,11 @@ public class TestEventHandler {
             if (stored.getStatus() != Test.Status.PUBLISHED) {
                 testContentService.checkPublishable(test);
                 validatePublishedTest(test);
+                if (test.getTestType() == Test.TestType.OFFICIAL && stored.getStatus() == Test.Status.DRAFT
+                        && test.getValidatedAt() == null) {
+                    SensitiveActionConfirmation.require(request,
+                            "This official test has not been validated; confirm to publish it anyway");
+                }
             } else {
                 testContentService.checkPublishedCustomDetails(test);
                 validatePublishedTest(test);

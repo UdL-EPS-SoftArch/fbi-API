@@ -32,8 +32,9 @@ public class ModerationNotificationService {
 
     public void notifyAuthor(Test test, User administrator) {
         User author = test.getAuthor();
-        // Nobody to tell if the account no longer exists, or if the author is the one withdrawing it
-        if (author == null || author.getId().equals(administrator.getId())) {
+        // Nobody to tell if the account no longer exists or is suspended (US-ADM-32), or if the author is the
+        // one withdrawing it; the reason stays stored with the test either way
+        if (author == null || author.isSuspended() || author.getId().equals(administrator.getId())) {
             return;
         }
         LocalDate date = LocalDate.now(clock);

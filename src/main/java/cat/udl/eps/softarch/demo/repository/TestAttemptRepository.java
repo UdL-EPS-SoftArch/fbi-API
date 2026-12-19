@@ -297,6 +297,13 @@ public interface TestAttemptRepository extends CrudRepository<TestAttempt, Long>
     @RestResource(exported = false)
     long countByTest(Test test);
 
+    /** Attempts other than an administrator's validation: the ones that stop a test from being deleted (US-ADM-11). */
+    @RestResource(exported = false)
+    long countByTestAndAttemptTypeNot(Test test, TestAttempt.AttemptType attemptType);
+
+    @RestResource(exported = false)
+    List<TestAttempt> findByTest(Test test);
+
     @RestResource(exported = false)
     long countByTestIdAndStatusAndAttemptType(Long testId, TestAttempt.Status status, TestAttempt.AttemptType type);
 

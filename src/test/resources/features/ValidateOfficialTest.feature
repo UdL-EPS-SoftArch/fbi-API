@@ -85,6 +85,7 @@ Feature: Validate an official test before publication
   Scenario: A published official test cannot be marked as validated
     Given I have a draft "OFFICIAL" test "Published review rejected" in subject "Official test review"
     And I add 5 valid questions worth 1 points each to test "Published review rejected"
+    And I mark test "Published review rejected" as validated
     And I publish the test "Published review rejected" with public visibility "true"
     And The response code is 200
     And I login as "officialReviewer" with password "password"

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 @RepositoryRestResource
@@ -49,6 +50,11 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
     @RestResource(exported = false)
     @Query("SELECT COUNT(r) > 0 FROM Report r LEFT JOIN r.question q WHERE r.test = :test OR q.test = :test")
     boolean existsAboutTest(@Param("test") Test test);
+
+    /** The reports about the test still open, to be resolved when it is withdrawn (US-ADM-21). */
+    @RestResource(exported = false)
+    @Query("SELECT r FROM Report r WHERE r.test = :test AND r.status IN ('PENDING', 'IN_REVIEW')")
+    List<Report> findOpenAboutTest(@Param("test") Test test);
 
     /** A pending or in-review report of the user about the test or one of its questions (US-EST-32). */
     @RestResource(exported = false)

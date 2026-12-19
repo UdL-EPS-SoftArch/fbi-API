@@ -167,7 +167,8 @@ public class ReportContentStepDefs {
     public void cleanup() {
         reportRepository.deleteAllById(reportIds);
         questionRepository.deleteAll(questions.values());
-        testRepository.deleteAll(tests.values());
+        // By id: a test withdrawn during the scenario has a newer version than the one kept here
+        testRepository.deleteAllById(tests.values().stream().map(Test::getId).toList());
         if (subject != null) {
             subjectRepository.delete(subject);
         }

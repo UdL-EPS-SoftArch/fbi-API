@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.repository;
 
 import cat.udl.eps.softarch.demo.domain.AnswerAttempt;
+import cat.udl.eps.softarch.demo.domain.Test;
 import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -40,6 +41,11 @@ public interface AnswerAttemptRepository extends CrudRepository<AnswerAttempt, L
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM AnswerAttempt a WHERE a.question.id = :questionId")
     void deleteForQuestion(@Param("questionId") Long questionId);
+
+    @RestResource(exported = false)
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM AnswerAttempt a WHERE a.attempt IN (SELECT t FROM TestAttempt t WHERE t.test = :test)")
+    void deleteAllOfTest(@Param("test") Test test);
 
     /** Values as stored in the database (never the entity merged with the request body). */
     interface AnswerSnapshot {

@@ -22,7 +22,9 @@ import org.springframework.web.server.ResponseStatusException;
 import cat.udl.eps.softarch.demo.config.QuestionTransactionFilter;
 import cat.udl.eps.softarch.demo.domain.AuditEntry.Action;
 import cat.udl.eps.softarch.demo.domain.Test;
+import cat.udl.eps.softarch.demo.domain.TestAttempt;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.AnswerAttemptRepository;
 import cat.udl.eps.softarch.demo.repository.AnswerOptionRepository;
 import cat.udl.eps.softarch.demo.repository.QuestionReorderRepository;
 import cat.udl.eps.softarch.demo.repository.QuestionRepository;
@@ -33,6 +35,7 @@ import cat.udl.eps.softarch.demo.service.AdministrativeAccessDeniedException;
 import cat.udl.eps.softarch.demo.service.AuditLogService;
 import cat.udl.eps.softarch.demo.service.LeaderboardService;
 import cat.udl.eps.softarch.demo.service.ModerationNotificationService;
+import cat.udl.eps.softarch.demo.service.ModerationReportService;
 import cat.udl.eps.softarch.demo.service.OfficialTestEditService;
 import cat.udl.eps.softarch.demo.service.TestContentService;
 
@@ -44,6 +47,7 @@ public class TestEventHandler {
     final TestContentService testContentService;
     final Validator validator;
     final TestAttemptRepository testAttemptRepository;
+    final AnswerAttemptRepository answerAttemptRepository;
     final ReportRepository reportRepository;
     final QuestionRepository questionRepository;
     final AnswerOptionRepository answerOptionRepository;
@@ -51,21 +55,24 @@ public class TestEventHandler {
     final HttpServletRequest request; // proxy of the current request
     private final AuditLogService audit;
     private final ModerationNotificationService moderationNotifications;
+    private final ModerationReportService moderationReports;
     private final OfficialTestEditService officialEdits;
 
     public TestEventHandler(TestRepository testRepository, LeaderboardService leaderboardService,
                             TestContentService testContentService, Validator validator,
-                            TestAttemptRepository testAttemptRepository, ReportRepository reportRepository,
+                            TestAttemptRepository testAttemptRepository, AnswerAttemptRepository answerAttemptRepository,
+                            ReportRepository reportRepository,
                             QuestionRepository questionRepository, AnswerOptionRepository answerOptionRepository,
                             QuestionReorderRepository questionReorderRepository, HttpServletRequest request,
                             AuditLogService audit, ModerationNotificationService moderationNotifications,
-                            OfficialTestEditService officialEdits) {
+                            ModerationReportService moderationReports, OfficialTestEditService officialEdits) {
 
         this.testRepository = testRepository;
         this.leaderboardService = leaderboardService;
         this.testContentService = testContentService;
         this.validator = validator;
         this.testAttemptRepository = testAttemptRepository;
+        this.answerAttemptRepository = answerAttemptRepository;
         this.reportRepository = reportRepository;
         this.questionRepository = questionRepository;
         this.answerOptionRepository = answerOptionRepository;
@@ -73,6 +80,7 @@ public class TestEventHandler {
         this.request = request;
         this.audit = audit;
         this.moderationNotifications = moderationNotifications;
+        this.moderationReports = moderationReports;
         this.officialEdits = officialEdits;
     }
 
@@ -150,6 +158,9 @@ public class TestEventHandler {
         checkTypeChange(test, stored);
         checkSubjectChange(test, stored);
         if (test.getStatus() == Test.Status.WITHDRAWN && stored.getStatus() != Test.Status.WITHDRAWN) {
+            if (stored.getTestType() == Test.TestType.OFFICIAL && stored.getStatus() != Test.Status.PUBLISHED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a published official test can be withdrawn");
+            }
             SensitiveActionConfirmation.require(request);
         }
         defaultToPublic(test, stored);
@@ -159,6 +170,11 @@ public class TestEventHandler {
             if (stored.getStatus() != Test.Status.PUBLISHED) {
                 testContentService.checkPublishable(test);
                 validatePublishedTest(test);
+                if (test.getTestType() == Test.TestType.OFFICIAL && stored.getStatus() == Test.Status.DRAFT
+                        && test.getValidatedAt() == null) {
+                    SensitiveActionConfirmation.require(request,
+                            "This official test has not been validated; confirm to publish it anyway");
+                }
             } else {
                 testContentService.checkPublishedCustomDetails(test);
                 validatePublishedTest(test);
@@ -189,6 +205,7 @@ public class TestEventHandler {
         if (isWithdrawnCustomTest(test.getTestType(), test.getStatus())) {
             audit.record(user, Action.TEST_MODERATION_WITHDRAWN, test, test.getModerationReason());
             moderationNotifications.notifyAuthor(test, user);
+            moderationReports.resolveOpenReports(test, user);
         } else if (test.getTestType() == Test.TestType.OFFICIAL) {
             auditOfficialTransition(user, test, previousStatus);
         }
@@ -229,7 +246,10 @@ public class TestEventHandler {
             SensitiveActionConfirmation.require(request);
         }
         checkDeletable(test);
-        // Nothing cascades from a test: its content is removed here, in the transaction of the request
+        // Nothing cascades from a test: its content is removed here, in the transaction of the request.
+        // What is left of its attempts are administrator validations, which are never results (US-ADM-11).
+        answerAttemptRepository.deleteAllOfTest(test);
+        testAttemptRepository.deleteAll(testAttemptRepository.findByTest(test));
         questionReorderRepository.deleteAllOfTest(test);
         answerOptionRepository.deleteAllOfTest(test);
         questionRepository.deleteAllOfTest(test);
@@ -240,7 +260,7 @@ public class TestEventHandler {
 
     // Stored results and reports must survive (US-EST-09)
     private void checkDeletable(Test test) {
-        long attempts = testAttemptRepository.countByTest(test);
+        long attempts = testAttemptRepository.countByTestAndAttemptTypeNot(test, TestAttempt.AttemptType.VALIDATION);
         if (attempts > 0) {
             String alternative = test.getTestType() == Test.TestType.OFFICIAL ? "withdraw it" : "make it private";
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This test cannot be deleted because it has "

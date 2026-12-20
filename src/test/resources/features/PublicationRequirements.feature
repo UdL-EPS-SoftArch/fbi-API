@@ -38,7 +38,7 @@ Feature: Check publication requirements
     Then The response code is 200
     And The publication check is publishable
     And The test "At minimum <type>" has status "DRAFT"
-    When I publish the test "At minimum <type>" with public visibility "true"
+    When I publish the unvalidated test "At minimum <type>" confirming the warning
     Then The response code is 200
     And The test "At minimum <type>" has status "PUBLISHED"
 

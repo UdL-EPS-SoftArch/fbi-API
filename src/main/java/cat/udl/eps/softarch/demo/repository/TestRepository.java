@@ -88,6 +88,15 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
                                   @Param("status") Test.Status status,
                                   Pageable pageable);
 
+    // US-ADM-14: every official test with its status; sortable by last change (sort=updatedAt,desc)
+    @RestResource(path = "officialByStatus", rel = "officialByStatus")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(value = "SELECT t FROM Test t LEFT JOIN FETCH t.author WHERE t.testType = 'OFFICIAL' "
+                   + "AND (:status IS NULL OR t.status = :status)",
+           countQuery = "SELECT COUNT(t) FROM Test t WHERE t.testType = 'OFFICIAL' "
+                        + "AND (:status IS NULL OR t.status = :status)")
+    Page<Test> findOfficialByStatus(@Param("status") Test.Status status, Pageable pageable);
+
     // US-ADM-19: published (public or private) and moderation-withdrawn custom tests, never drafts.
     // Served with the moderationTest projection; sort=publishedAt,desc or any other test field
     String MODERATION_TESTS = "WHERE t.testType = 'CUSTOM' AND t.status IN ('PUBLISHED', 'WITHDRAWN')";

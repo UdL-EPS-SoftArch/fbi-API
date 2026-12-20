@@ -10,6 +10,7 @@ Feature: View official test status
     And I have a draft "OFFICIAL" test "Draft exam" in subject "Status subject"
     And I have a draft "OFFICIAL" test "Live exam" in subject "Status subject"
     And I add 5 valid questions worth 1 points each to test "Live exam"
+    And I mark test "Live exam" as validated
     And I publish the test "Live exam" with public visibility "true"
     And I withdraw the official test "Live exam" confirming it
     And I publish the test "Live exam" with public visibility "true"

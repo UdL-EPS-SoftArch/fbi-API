@@ -56,6 +56,11 @@ public interface ReportRepository extends CrudRepository<Report, Long>, PagingAn
     @Query("SELECT r FROM Report r WHERE r.test = :test AND r.status IN ('PENDING', 'IN_REVIEW')")
     List<Report> findOpenAboutTest(@Param("test") Test test);
 
+    /** Number of pending and in-review reports about the test (US-ADM-19). */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(r) FROM Report r WHERE r.test = :test AND r.status IN ('PENDING', 'IN_REVIEW')")
+    long countOpenAboutTest(@Param("test") Test test);
+
     /** A pending or in-review report of the user about the test or one of its questions (US-EST-32). */
     @RestResource(exported = false)
     @Query("SELECT COUNT(r) > 0 FROM Report r LEFT JOIN r.question q " +

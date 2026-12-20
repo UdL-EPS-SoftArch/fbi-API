@@ -13,7 +13,7 @@ The capabilities below describe the intended platform and are not necessarily im
 
 FBI aims to give students an accessible way to explore subject material, practice with official and custom tests, review their results and measure their progress. The platform also aims to maintain fair competition and trustworthy content through automatic grading, privacy protections and administrative moderation.
 
-Official test attempts can contribute to subject and global leaderboards using each student's personal best per eligible test. Custom tests are for practice and do not contribute to competitive rankings. Recorded results remain fixed when scoring criteria change.
+Official test attempts can contribute to subject and global leaderboards using the first submitted attempt of each student per eligible test; later retakes are practice and do not change the rankings. Custom tests are for practice and do not contribute to competitive rankings. Recorded results remain fixed when scoring criteria change.
 
 ## Features per Stakeholder
 

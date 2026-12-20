@@ -88,6 +88,33 @@ public interface TestRepository extends CrudRepository<Test, Long>, PagingAndSor
                                   @Param("status") Test.Status status,
                                   Pageable pageable);
 
+    // US-ADM-14: every official test with its status; sortable by last change (sort=updatedAt,desc)
+    @RestResource(path = "officialByStatus", rel = "officialByStatus")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(value = "SELECT t FROM Test t LEFT JOIN FETCH t.author WHERE t.testType = 'OFFICIAL' "
+                   + "AND (:status IS NULL OR t.status = :status)",
+           countQuery = "SELECT COUNT(t) FROM Test t WHERE t.testType = 'OFFICIAL' "
+                        + "AND (:status IS NULL OR t.status = :status)")
+    Page<Test> findOfficialByStatus(@Param("status") Test.Status status, Pageable pageable);
+
+    // US-ADM-19: published (public or private) and moderation-withdrawn custom tests, never drafts.
+    // Served with the moderationTest projection; sort=publishedAt,desc or any other test field
+    String MODERATION_TESTS = "WHERE t.testType = 'CUSTOM' AND t.status IN ('PUBLISHED', 'WITHDRAWN')";
+
+    @RestResource(path = "customForModeration", rel = "customForModeration")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(value = "SELECT t FROM Test t " + MODERATION_TESTS,
+           countQuery = "SELECT COUNT(t) FROM Test t " + MODERATION_TESTS)
+    Page<Test> findCustomForModeration(Pageable pageable);
+
+    // The most reported first (open reports only), then the newest
+    @RestResource(path = "customForModerationByReports", rel = "customForModerationByReports")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Query(value = "SELECT t FROM Test t LEFT JOIN Report r ON r.test = t AND r.status IN ('PENDING', 'IN_REVIEW') "
+                   + MODERATION_TESTS + " GROUP BY t ORDER BY COUNT(r) DESC, t.publishedAt DESC, t.id DESC",
+           countQuery = "SELECT COUNT(t) FROM Test t " + MODERATION_TESTS)
+    Page<Test> findCustomForModerationByReports(Pageable pageable);
+
     @Query("SELECT t FROM Test t WHERE t.subject = :subject AND t.status = 'PUBLISHED' AND t.isPublic = true AND "
            + DISCOVERABLE_AUTHOR_CLAUSE)
     Page<Test> findPublicPublishedBySubject(@Param("subject") Subject subject, Pageable pageable);

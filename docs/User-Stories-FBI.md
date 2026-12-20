@@ -285,7 +285,7 @@ so that I can see participants' positions within that subject.
 - [ ] Given a subject with official results, when I open its leaderboard, then I see position, public name and subject score, ordered descending.  
 - [ ] Given I am a student who appears in the leaderboard, when I open it, then my own row is highlighted even if it is outside the visible page.  
 - [ ] Given the leaderboard is loaded, then only contributions from currently published official tests are included (US-COM-11); custom tests and administrator attempts never count.  
-- [ ] Edge case: Ties share the same position and are ordered by who reached the score first (explained to users in US-COM-10).  
+- [ ] Edge case: Equal scores are ordered by fewer counted attempts (one first attempt per official test) and then by less total time on those attempts; students tied on all three share the same position (explained to users in US-COM-10).  
 - [ ] Edge case: A subject without results shows an empty-state message.
 
 #### Scope
@@ -485,7 +485,7 @@ so that I can interpret leaderboard positions consistently.
 
 - [ ] Given any leaderboard page, when I click "How rankings work", then I see the ranking criteria page.  
 - [ ] Given the page, then it explains that only currently published official tests count (US-COM-11), which attempt counts (US-EST-05), how subject and global totals are calculated (US-EST-05, US-EST-06) and that custom tests and administrator attempts never count.  
-- [ ] Given the page, then it states the tie-break rule: equal scores share the position and are ordered by who reached the score first.  
+- [ ] Given the page, then it states the tie-break rule: equal scores are ordered by fewer counted attempts (one first attempt per official test) and then by less total time on those attempts; students tied on all three share the position.  
 - [ ] Edge case: When the scoring rules change, the page is updated in the same release and shows the date of the last change.
 
 #### Scope

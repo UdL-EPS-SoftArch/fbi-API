@@ -8,6 +8,7 @@ Feature: View the administrative audit log
     Given There is a subject named "Audit subject"
     And I have a draft "OFFICIAL" test "Audit official draft" in subject "Audit subject"
     And I add 5 valid questions worth 1 points each to test "Audit official draft"
+    And I mark test "Audit official draft" as validated
     And the audit target is test "Audit official draft"
     When I publish the test "Audit official draft" with public visibility "true"
     Then The response code is 200

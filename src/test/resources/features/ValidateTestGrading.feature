@@ -14,7 +14,7 @@ Feature: Validate test grading
     When I submit a grading preview of "Grading test"
     Then The response code is 201
     And The preview score is 2 and no attempt or answer was saved
-    When I publish the test "Grading test" with public visibility "true"
+    When I publish the unvalidated test "Grading test" confirming the warning
     Then The response code is 200
     When I submit the same answers in a real attempt on "Grading test" as "previewStudent"
     Then The real attempt has the preview score

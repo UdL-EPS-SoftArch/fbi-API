@@ -12,6 +12,7 @@ Feature: Temporarily withdraw an official test
     Then The response code is 409
     And The error message is "Only a published official test can be withdrawn"
     Given I add 5 valid questions worth 1 points each to test "Reviewed exam"
+    And I mark test "Reviewed exam" as validated
     When I publish the test "Reviewed exam" with public visibility "true"
     Then The response code is 200
     When I set the status of the test "Reviewed exam" to "WITHDRAWN" with confirmation "false"
